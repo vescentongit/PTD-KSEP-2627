@@ -8,6 +8,10 @@ export type Profile = {
   number?: string;
   nick?: string;
   tags?: string;
+  imported?: "sheets";
+  mbti?: string;
+  traits?: string;
+  preference?: string;
   bio?: string;
   contact?: string;
   lineId?: string;
@@ -28,12 +32,14 @@ export type Entry = {
   state: "active" | "cancelled" | "accepted" | "rejected" | "timeout" | "full";
 };
 export type Database = {
+  lastImport?: number;
   people: Profile[];
   entries: Entry[];
   open: boolean;
   accounts: Record<string, string>;
 };
 export type View = {
+  lastImport?: number;
   me?: Profile;
   people: Profile[];
   entries: Entry[];
@@ -187,5 +193,6 @@ export function project(db: Database, me: Profile, demo: boolean): View {
       : db.people
           .filter((p) => entries.some((e) => e.ca === p.id))
           .map(({ id, name, role }) => ({ id, name, role }));
-  return { me, people, entries, cards, open: db.open, demo, ready: true };
+  return { me, people, entries, cards, open: db.open, demo, ready: true,
+    lastImport: me.role === "admin" ? db.lastImport : undefined };
 }

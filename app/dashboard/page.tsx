@@ -2,6 +2,7 @@
 import { ArrowRight } from "lucide-react";
 import { deadline, wait, type Entry } from "@/lib/rules";
 import { usePortal } from "@/components/portal";
+import { SheetSync } from "./SheetSync";
 const dates = (n: number) =>
   new Date(n).toLocaleString("en-GB", {
     timeZone: "Asia/Jakarta",
@@ -131,6 +132,7 @@ export default function Dashboard() {
           </>
         )}
       </section>
+      {admin && <SheetSync />}
       <h3 className="sectionTitle">
         {ca ? "My PDKT" : mentor ? "DeJaSEP applicants" : "All applications"}
       </h3>

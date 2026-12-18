@@ -35,6 +35,7 @@ export function ProfileForm({
       {v ? (
         <>
           {input("Preferred name", "nick", 40)}
+          {input("Faculty", "faculty", 60, false)}
           {input("Major", "major")}
           {input("PDKT contact (LINE or WhatsApp)", "contact", 100)}
           <fieldset className="social-fields">
@@ -51,7 +52,10 @@ export function ProfileForm({
               <option value="2">2 Slots, Up to 3 Applicants</option>
             </select>
           </label>
-          {input("Interests (optional, separated by commas)", "tags", 100, false)}
+          {input("Interests (optional, separated by commas)", "tags", 500, false)}
+          {input("MBTI (optional)", "mbti", 40, false)}
+          {input("Three words about you (optional)", "traits", 250, false)}
+          {input("DeJaSEP preferences (optional)", "preference", 1000, false)}
           <label>
             About you
             <textarea

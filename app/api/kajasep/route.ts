@@ -11,7 +11,8 @@ import {
   type Role,
   stats,
 } from "@/lib/rules";
-import sharp from "sharp";
+import { convertImage } from "@/lib/image";
+import { syncSheet } from "@/lib/sync-sheet";
 const demos = ["ca", "ca2", "v0", "admin"];
 const json = (data: unknown, status = 200) =>
   NextResponse.json(data, {
@@ -31,7 +32,10 @@ async function handle(req: NextRequest) {
   const form = write ? await req.formData() : new FormData();
   const field = (k: string, max = 100, required = false) => {
     const v = String(form.get(k) ?? "").trim();
-    ensure(v.length <= max && (!required || v), "Check the value for " + k + ".");
+    ensure(
+      v.length <= max && (!required || v),
+      "Check the value for " + k + ".",
+    );
     return v;
   };
   const action = field("action");
@@ -67,7 +71,7 @@ async function handle(req: NextRequest) {
         })
       : new Response(null, { status: 404 });
   }
-  const role: Role =
+  const configuredRole: Role =
     email ===
     (demo
       ? "admin@demo.invalid"
@@ -79,9 +83,28 @@ async function handle(req: NextRequest) {
           ).includes(email)
         ? "vanguard"
         : "ca";
+  if (action === "sheet-preview" || action === "sheet-import") {
+    ensure(!demo && configuredRole === "admin");
+    return json(
+      await syncSheet(
+        email,
+        action === "sheet-import" ? form.getAll("key").map(String) : undefined,
+      ),
+    );
+  }
   const images = new Map<string, Buffer>();
   const uploads: Partial<Profile> = {};
-  if (action === "save" && role === "vanguard")
+  if (
+    action === "save" &&
+    (configuredRole === "vanguard" ||
+      (configuredRole === "ca" &&
+        (form.has("photo") || form.has("board")) &&
+        (await access(false, (db) =>
+          db.people.some(
+            (p) => p.id === db.accounts[email] && p.imported === "sheets",
+          ),
+        ))))
+  )
     for (const k of ["board", "photo"] as const) {
       const file = form.get(k);
       if (file instanceof File && file.size) {
@@ -92,25 +115,14 @@ async function handle(req: NextRequest) {
         );
         const id = crypto.randomUUID();
         try {
-          const image = sharp(Buffer.from(await file.arrayBuffer()), {
-            limitInputPixels: 32000000,
-          });
-          ensure(
-            ["png", "jpeg", "webp"].includes((await image.metadata()).format),
-          );
           images.set(
             id,
-            await image
-              .rotate()
-              .resize(k === "photo" ? 600 : 2000, 2000, {
-                fit: "inside",
-                withoutEnlargement: true,
-              })
-              .webp({ quality: 88 })
-              .toBuffer(),
+            await convertImage(Buffer.from(await file.arrayBuffer()), k),
           );
         } catch {
-          throw new Invalid("Could not read the image. Please choose another file.");
+          throw new Invalid(
+            "Could not read the image. Please choose another file.",
+          );
         }
         uploads[k] = "/api/kajasep?image=" + id;
       }
@@ -120,8 +132,13 @@ async function handle(req: NextRequest) {
       write,
       (db) => {
         const id = db.accounts[email] ?? crypto.randomUUID();
+        const existing = db.people.find((p) => p.id === id);
+        const role =
+          configuredRole === "ca" && existing?.imported === "sheets"
+            ? "vanguard"
+            : configuredRole;
         let me =
-          db.people.find((p) => p.id === id) ??
+          existing ??
           ({ role, id, name: role === "admin" ? "Admin" : "" } as Profile);
         ensure(
           me.role === role,
@@ -166,7 +183,11 @@ async function handle(req: NextRequest) {
               lineId: field("lineId", 64),
               instagram: socialProfile("instagram", field("instagram", 500)),
               linkedin: socialProfile("linkedin", field("linkedin", 500)),
-              tags: field("tags"),
+              tags: field("tags", 500),
+              faculty: field("faculty", 60),
+              mbti: field("mbti", 40),
+              traits: field("traits", 250),
+              preference: field("preference", 1000),
               bio: field("bio", 1500, true),
             };
             ensure(me.board, "Upload your moodboard first.");

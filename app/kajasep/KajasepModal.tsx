@@ -76,6 +76,10 @@ export function KajasepModal({
         />
       </a>
       <p className="bio">{selected.bio}</p>
+      {selected.faculty && <p>Faculty · {selected.faculty}</p>}
+      {selected.mbti && <p>MBTI · {selected.mbti}</p>}
+      {selected.traits && <p>In three words · {selected.traits}</p>}
+      {selected.preference && <p className="bio">DeJaSEP preferences · {selected.preference}</p>}
       <InterestTags tags={selected.tags} />
       <p>
         {selected.queued}/{selected.capacity}
