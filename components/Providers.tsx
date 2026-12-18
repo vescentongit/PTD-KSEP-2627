@@ -21,9 +21,8 @@ export function Providers({ children }: { children: ReactNode }) {
     start,
     sync,
   } = value;
-  const { me, demo } = data;
-  const admin = data.admin,
-    ca = me?.role === "ca";
+  const { me, demo, admin } = data;
+  const cohort = me?.role === "ca" ? "Ascendant" : "Vanguard";
   const pathname = usePathname();
   const message = error && (
     <div className="warning" role="alert">
@@ -52,8 +51,8 @@ export function Providers({ children }: { children: ReactNode }) {
         <main className="workspace">
           <div className="line">
             <small>
-              {demo ? "You are " : ""}
-              {admin ? "Admin ganteng" : ca ? "Ascendant" : "Vanguard"}
+              {me.name ? `You are ${me.name} ${cohort}` : cohort}
+              {admin && !demo && ""}
             </small>
             <button className="text" disabled={busy} onClick={() => sync()}>
               <RefreshCw size={15} /> Refresh
