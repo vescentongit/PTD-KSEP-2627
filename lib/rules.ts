@@ -1,0 +1,191 @@
+export type Role = "admin" | "vanguard" | "ca";
+export type Profile = {
+  id: string;
+  role: Role;
+  name: string;
+  faculty?: string;
+  major?: string;
+  number?: string;
+  nick?: string;
+  tags?: string;
+  bio?: string;
+  contact?: string;
+  lineId?: string;
+  instagram?: string;
+  linkedin?: string;
+  slots?: number;
+  photo?: string;
+  board?: string;
+};
+export type Entry = {
+  id: string;
+  ca: string;
+  mentor: string;
+  created: number;
+  contacted?: number;
+  met?: number;
+  end?: number;
+  state: "active" | "cancelled" | "accepted" | "rejected" | "timeout" | "full";
+};
+export type Database = {
+  people: Profile[];
+  entries: Entry[];
+  open: boolean;
+  accounts: Record<string, string>;
+};
+export type View = {
+  me?: Profile;
+  people: Profile[];
+  entries: Entry[];
+  open: boolean;
+  demo: boolean;
+  ready: boolean;
+  cards: (Profile & ReturnType<typeof stats>)[];
+};
+export const deadline = Date.parse("2027-01-20T00:00:00+07:00");
+export const wait = 72 * 3600000;
+export class Invalid extends Error {}
+export function socialProfile(site: "instagram" | "linkedin", input: string) {
+  const value = input.trim();
+  if (!value) return undefined;
+  const instagram = site === "instagram";
+  const match = instagram
+    ? value.match(/^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([\w.]+)\/?(?:[?#].*)?$/i)
+    : value.match(/^(?:https?:\/\/)?(?:www\.|[a-z]{2}\.)?linkedin\.com\/in\/([\w-]+)\/?(?:[?#].*)?$/i);
+  const handle = match?.[1] ?? value.replace(/^@/, "");
+  ensure(
+    instagram ? /^(?!\.)(?!.*\.\.)(?!.*\.$)[\w.]{1,30}$/.test(handle) : /^[\w-]+$/.test(handle),
+    instagram
+      ? "Enter an Instagram username or profile URL."
+      : "Enter a LinkedIn username or a linkedin.com/in/ profile URL.",
+  );
+  return instagram
+    ? "https://www.instagram.com/" + handle + "/"
+    : "https://www.linkedin.com/in/" + handle + "/";
+}
+export function ensure(ok: unknown, msg = "This action is not allowed."): asserts ok {
+  if (!ok) throw new Invalid(msg);
+}
+export function stats(db: Database, p: Profile) {
+  const rows = db.entries.filter((e) => e.mentor === p.id);
+  const accepted = rows.filter((e) => e.state === "accepted").length;
+  const queued = rows.filter((e) => e.state === "active").length;
+  const remaining = (p.slots ?? 0) - accepted;
+  const rejected = rows.some((e) => e.state === "rejected");
+  const capacity = remaining > 0 ? remaining + Number(!rejected) : 0;
+  return {
+    remaining,
+    accepted,
+    queued,
+    capacity,
+    rejected,
+    available: queued < capacity,
+  };
+}
+export function change(
+  db: Database,
+  user: Profile,
+  action: string,
+  id: string,
+  now = Date.now(),
+) {
+  const { role } = user;
+  if (action === "toggle") {
+    ensure(role === "admin");
+    db.open = !db.open;
+    return;
+  }
+  ensure(
+    db.people.some((p) => p.id === user.id),
+    "Complete your profile first.",
+  );
+  if (action === "join") {
+    ensure(role === "ca" && db.open && now < deadline, "Registration is closed.");
+    ensure(
+      !db.entries.some(
+        (e) => e.ca === user.id && ["active", "accepted"].includes(e.state),
+      ),
+      "You’re already in a queue or have a KaJaSEP.",
+    );
+    const m = db.people.find((p) => p.id === id && p.role === "vanguard");
+    ensure(m && stats(db, m).available, "This queue is full.");
+    db.entries.push({
+      id: crypto.randomUUID(),
+      created: now,
+      ca: user.id,
+      mentor: id,
+      state: "active",
+    });
+    return;
+  }
+  const e = db.entries.find((e) => e.id === id);
+  ensure(e?.state === "active", "The queue has changed. Please reload the page.");
+  if (action === "cancel") {
+    ensure(role === "ca" && e.ca === user.id && !e.met);
+    e.state = "cancelled";
+    e.end = now;
+    return;
+  }
+  ensure(role === "vanguard" && e.mentor === user.id);
+  if (action === "contact") {
+    ensure(!e.contacted);
+    e.contacted = now;
+    return;
+  }
+  if (action === "meet") {
+    ensure(!e.met);
+    e.contacted ??= now;
+    e.met = now;
+    return;
+  }
+  if (action === "timeout") {
+    ensure(
+      !e.contacted && !e.met && now >= e.created + wait,
+      "Three days haven’t passed or the applicant has already contacted you.",
+    );
+    e.state = "timeout";
+  } else {
+    ensure(e.met, "Mark PDKT as complete first.");
+    const s = stats(db, user);
+    if (action === "reject") {
+      ensure(!s.rejected, "You’ve already declined one application.");
+      e.state = "rejected";
+    } else {
+      ensure(action === "accept" && s.remaining > 0);
+      e.state = "accepted";
+      if (s.remaining === 1)
+        for (const other of db.entries)
+          if (other.mentor === user.id && other.state === "active") {
+            other.state = "full";
+            other.end = now;
+          }
+    }
+  }
+  e.end = now;
+}
+export function project(db: Database, me: Profile, demo: boolean): View {
+  const entries = db.entries.filter(
+    (e) => me.role === "admin" || [e.ca, e.mentor].includes(me.id),
+  );
+  const cards = db.people
+    .filter((p) => p.role === "vanguard")
+    .map((p) => ({
+      ...p,
+      ...stats(db, p),
+      contact:
+        me.role === "admin" ||
+        me.id === p.id ||
+        entries.some(
+          (e) => e.mentor === p.id && ["active", "accepted"].includes(e.state),
+        )
+          ? p.contact
+          : undefined,
+    }));
+  const people =
+    me.role === "admin"
+      ? db.people
+      : db.people
+          .filter((p) => entries.some((e) => e.ca === p.id))
+          .map(({ id, name, role }) => ({ id, name, role }));
+  return { me, people, entries, cards, open: db.open, demo, ready: true };
+}

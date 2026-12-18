@@ -1,0 +1,172 @@
+"use client";
+import {
+  useState,
+  useEffect,
+  useEffectEvent,
+  createContext,
+  useContext,
+} from "react";
+import { useRouter } from "next/navigation";
+
+import type { View } from "@/lib/rules";
+import { client } from "@/lib/auth-client";
+
+export const actions: Record<string, string> = {
+  join: "Join queue",
+  cancel: "Leave queue",
+  contact: "Confirm contact",
+  meet: "Mark PDKT as complete",
+  accept: "Accept",
+  reject: "Decline",
+  timeout: "Close for no contact",
+  toggle: "Change registration status",
+};
+type Page = "home" | "list" | "profile" | "edit";
+type Command = { action: string; id: string; name: string };
+const paths = {
+  home: "/",
+  profile: "/dashboard",
+  list: "/kajasep",
+  edit: "/dashboard/edit",
+};
+export function useSessionState() {
+  const router = useRouter();
+  const [data, set] = useState<Partial<View>>({}),
+    [login, setLogin] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, fail] = useState(""),
+    [ask, confirm] = useState<Command>();
+  const { me, demo } = data;
+  function go(next: Page) {
+    setLogin(false);
+
+    confirm(undefined);
+    fail("");
+    router.push(paths[next]);
+    window.scrollTo(0, 0);
+  }
+  function start() {
+    if (me) go(me.name ? "list" : "edit");
+    else {
+      setLogin(true);
+    }
+  }
+  async function sync(form?: FormData, next?: Page) {
+    setBusy(true);
+    fail("");
+    try {
+      const res = await fetch(
+        "/api/kajasep",
+        form ? { method: "POST", body: form } : { cache: "no-store" },
+      );
+      const result = await res.json();
+      if (!res.ok)
+        throw Error(
+          result.error || "Your session has expired. Reload the page and log in again.",
+        );
+      set(result);
+      if (!result.me) {
+        if (next) go("home");
+        return;
+      }
+      if (!result.me.name) router.replace(paths.edit);
+      else if (next) go(next);
+      else if (!form && location.search.includes("welcome")) {
+        history.replaceState(null, "", "/");
+        router.replace(result.me.role === "ca" ? paths.list : paths.profile);
+      }
+    } catch (e) {
+      fail(e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const [now, tick] = useState(0);
+  const initial = useEffectEvent(() => {
+    void sync();
+    tick(Date.now());
+  });
+  useEffect(() => {
+    const first = setTimeout(() => initial(), 0);
+    const t = setInterval(() => tick(Date.now()), 30000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, []);
+  async function account(key: string) {
+    setBusy(true);
+    fail("");
+    try {
+      if (demo) {
+        const f = new FormData();
+        f.set("action", "demo");
+        f.set("key", key);
+        const res = await fetch("/api/kajasep", { method: "POST", body: f });
+        if (!res.ok) throw Error();
+
+        await sync(
+          undefined,
+          !key ? "home" : key.startsWith("ca") ? "list" : "profile",
+        );
+      } else if (key) {
+        const result = await client.signIn.social({
+          provider: "google",
+          callbackURL: "/?welcome=1",
+        });
+        if (result.error) throw Error();
+      } else {
+        const result = await client.signOut();
+        if (result.error) throw Error();
+        set({ ready: true });
+        go("home");
+      }
+    } catch {
+      fail("Could not refresh your session. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  function send({ action, id }: Command) {
+    const f = new FormData();
+    f.set("action", action);
+    f.set("id", id);
+    void sync(f, "profile");
+  }
+  function act(action: string, id: string, name: string) {
+    return (
+      <button
+        className={["accept", "join"].includes(action) ? "primary" : "outline"}
+        disabled={busy}
+        onClick={() => confirm({ action, id, name })}
+      >
+        {actions[action]}
+      </button>
+    );
+  }
+  return {
+    go,
+    start,
+    act,
+    account,
+    sync,
+    send,
+    busy,
+    login,
+    setLogin,
+    ask,
+    confirm,
+    now,
+    error,
+    fail,
+    data,
+  };
+}
+export const Context = createContext<ReturnType<typeof useSessionState> | null>(
+  null,
+);
+export function usePortal() {
+  const value = useContext(Context);
+  if (!value) throw Error("Missing provider");
+  return value;
+}

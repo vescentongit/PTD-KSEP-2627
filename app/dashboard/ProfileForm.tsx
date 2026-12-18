@@ -1,0 +1,91 @@
+import type { Profile } from "@/lib/rules";
+export function ProfileForm({
+  p,
+  submit,
+  busy,
+}: {
+  p: Profile;
+  submit: (f: FormData) => void;
+  busy: boolean;
+}) {
+  const v = p.role === "vanguard";
+  function input(label: string, key: keyof Profile, max = 80, required = true) {
+    return (
+      <label>
+        {label}
+        <input
+          name={key}
+          maxLength={max}
+          required={required}
+          defaultValue={p[key]}
+        />
+      </label>
+    );
+  }
+  return (
+    <form
+      className="panel edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit(new FormData(e.currentTarget));
+      }}
+    >
+      <h2>{p.name ? "Edit profile" : "Complete your profile"}</h2>
+      {input("Full name", "name")}
+      {v ? (
+        <>
+          {input("Preferred name", "nick", 40)}
+          {input("Major", "major")}
+          {input("PDKT contact (LINE or WhatsApp)", "contact", 100)}
+          <fieldset className="social-fields">
+            <legend>Social profiles (optional)</legend>
+            <small>Visible to everyone who logs in, even before joining your queue.</small>
+            {input("LINE ID", "lineId", 64, false)}
+            {input("Instagram username or profile URL", "instagram", 500, false)}
+            {input("LinkedIn username or profile URL", "linkedin", 500, false)}
+          </fieldset>
+          <label>
+            DeJaSEP slots
+            <select name="slots" defaultValue={p.slots ?? 1}>
+              <option value="1">1 Slot, Up to 2 Applicants</option>
+              <option value="2">2 Slots, Up to 3 Applicants</option>
+            </select>
+          </label>
+          {input("Interests (optional, separated by commas)", "tags", 100, false)}
+          <label>
+            About you
+            <textarea
+              required
+              name="bio"
+              maxLength={1500}
+              defaultValue={p.bio}
+            />
+          </label>
+          {(["photo", "board"] as const).map((k) => (
+            <label key={k}>
+              {k === "photo" ? "Profile picture (optional)" : "Moodboard (shown in your profile details)"}{" "}
+              {p[k] && "· Leave blank to keep your current image"}
+              <input
+                type="file"
+                name={k}
+                accept="image/png,image/jpeg,image/webp"
+                required={k === "board" && !p.board}
+              />
+            </label>
+          ))}
+          <small>JPG, PNG, or WebP. Up to 3 MB per image.</small>
+        </>
+      ) : (
+        <>
+          {input("Faculty", "faculty", 60)}
+          {input("Major (optional)", "major", 80, false)}
+          {input("Ca-KSEP number", "number", 30)}
+          <small>Only your name appears on the KaJaSEP applicant list.</small>
+        </>
+      )}
+      <button className="primary" disabled={busy}>
+        Save profile
+      </button>
+    </form>
+  );
+}
