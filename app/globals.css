@@ -575,7 +575,7 @@ footer a {
   margin-bottom: 20px;
 }
 .identity .profile-picture {
-  width: clamp(64px, 14vw, 94px);
+  width: clamp(120px, 30vw, 160px);
   height: auto;
   aspect-ratio: 1;
   border: 2px solid var(--gold);
@@ -603,6 +603,21 @@ footer a {
   }
 }
 @media (max-width: 540px) {
+  .identity {
+    flex-direction: column;
+    text-align: center;
+  }
+  .identity > * {
+    align-self: center;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .modal .identity :is(h2, small) {
+    padding-right: 0;
+  }
+  .identity .social-links {
+    margin-inline: auto;
+  }
   .card {
     gap: 12px;
     padding: 11px;
@@ -672,6 +687,45 @@ body:has(dialog[open]) {
 }
 .bio {
   white-space: pre-line;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.modal .tags span {
+  padding: 5px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--gold) 75%, white);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--gold) 24%, transparent),
+    rgb(190 128 32 / 16%)
+  );
+  border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
+  overflow-wrap: anywhere;
+}
+.profile-detail {
+  margin-top: 16px;
+}
+.modal .profile-facts {
+  margin: 0 0 16px;
+  flex-wrap: nowrap;
+  align-items: center;
+  text-align: center;
+}
+.modal .profile-facts span {
+  min-width: 0;
+  padding: 7px clamp(10px, 3vw, 16px);
+  font-size: clamp(14px, 3.6vw, 16px);
+}
+.profile-detail h3 {
+  margin: 0;
+  color: var(--gold);
+  font-size: 16px;
+  font-weight: 600;
+}
+.profile-detail .bio {
+  margin: 8px 0 16px;
 }
 .warning {
   position: fixed;

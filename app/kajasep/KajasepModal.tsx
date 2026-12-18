@@ -24,6 +24,11 @@ export function KajasepModal({
   const active = entries.some(
     (e) => e.state === "active" || e.state === "accepted",
   );
+  const traits = selected.traits?.trim() ?? "";
+  const words = traits
+    .split(/[,;|/\n]/.test(traits) ? /[,;|/\n]+/ : /\s+/)
+    .map((word) => word.trim())
+    .filter(Boolean);
   return (
     <Modal close={close}>
       <div className="identity">
@@ -65,6 +70,13 @@ export function KajasepModal({
           )}
         </div>
       </div>
+      {(selected.faculty || selected.major || selected.mbti) && (
+        <div className="tags profile-facts">
+          {selected.faculty && <span title="Fakultas">{selected.faculty}</span>}
+          {selected.major && <span title="Jurusan">{selected.major}</span>}
+          {selected.mbti && <span title="MBTI">{selected.mbti}</span>}
+        </div>
+      )}
       <a href={selected.board} target="_blank" rel="noreferrer">
         <Image
           className="board"
@@ -75,12 +87,25 @@ export function KajasepModal({
           src={selected.board!}
         />
       </a>
-      <p className="bio">{selected.bio}</p>
-      {selected.faculty && <p>Faculty · {selected.faculty}</p>}
-      {selected.mbti && <p>MBTI · {selected.mbti}</p>}
-      {selected.traits && <p>In three words · {selected.traits}</p>}
-      {selected.preference && <p className="bio">DeJaSEP preferences · {selected.preference}</p>}
       <InterestTags tags={selected.tags} />
+      {words.length > 0 && (
+        <section className="profile-detail">
+          <h3>Tiga Kata</h3>
+          <p className="bio">{words.join(", ")}</p>
+        </section>
+      )}
+      {selected.preference && (
+        <section className="profile-detail">
+          <h3>Preferensi Dejasep</h3>
+          <p className="bio">{selected.preference}</p>
+        </section>
+      )}
+      {selected.bio && (
+        <section className="profile-detail">
+          <h3>Deskripsi</h3>
+          <p className="bio">{selected.bio}</p>
+        </section>
+      )}
       <p>
         {selected.queued}/{selected.capacity}
       </p>
