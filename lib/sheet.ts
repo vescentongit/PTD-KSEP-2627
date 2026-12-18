@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   ensure,
+  checkSlots,
   Invalid,
   socialProfile,
   type Database,
@@ -8,6 +9,7 @@ import {
 } from "./rules.ts";
 
 const columns = {
+  timestamp: /^(timestamp|stempel waktu|cap waktu)$/,
   email: /^(email address|alamat email|email)$/,
   name: /^nama lengkap/,
   nick: /^nama panggilan/,
@@ -29,6 +31,7 @@ const columns = {
 };
 type Field = keyof typeof columns;
 export type Preview = {
+  action: "import" | "update";
   key: string;
   row: number;
   email: string;
@@ -38,10 +41,28 @@ export type Preview = {
 };
 export type Candidate = {
   preview: Preview;
+  previous?: Profile;
   profile?: Profile;
   photo?: string;
   board?: string;
 };
+
+type Cell = {
+  formattedValue?: string;
+  effectiveValue?: { numberValue?: number };
+};
+export function responseValues(grid: { values?: Cell[] }[]) {
+  const timestamp = grid[0]?.values?.findIndex((cell) =>
+    columns.timestamp.test(cell.formattedValue?.trim().toLowerCase() ?? ""),
+  );
+  return grid.map(({ values }, i) =>
+    (values ?? []).map((cell, j) =>
+      i && j === timestamp
+        ? String(cell.effectiveValue?.numberValue ?? "")
+        : (cell.formattedValue ?? ""),
+    ),
+  );
+}
 
 function fileId(value: string, label: string) {
   const url = URL.canParse(value) ? new URL(value) : null;
@@ -57,10 +78,7 @@ function fileId(value: string, label: string) {
   );
   return id;
 }
-export function parseSheet(
-  [headers, ...rows]: string[][],
-  db: Database,
-) {
+export function parseSheet([headers, ...rows]: string[][], db: Database) {
   ensure(headers?.length, "The response tab is empty.");
   const index = new Map<Field, number>();
   for (const key of Object.keys(columns) as Field[]) {
@@ -86,16 +104,28 @@ export function parseSheet(
       index.has(key),
       "Missing column for " + (key === "board" ? "moodboard" : key) + ".",
     );
-  const seen = new Set<string>();
+  // Google Sheets date serials sort independently of the spreadsheet locale.
+  const latest = new Map<string, { row: number; time: number }>();
+  rows.forEach((cells, i) => {
+    const email = cells[index.get("email")!]?.trim().toLowerCase();
+    if (!email) return;
+    const time = Number(cells[index.get("timestamp") ?? -1]) || 0;
+    if (time >= (latest.get(email)?.time ?? 0))
+      latest.set(email, { row: i + 2, time });
+  });
+  const people = new Map(db.people?.map((p) => [p.id, p]));
   const results: Candidate[] = [];
   rows.forEach((cells, i) => {
     if (!cells.some((c) => c.trim())) return;
     const get = (key: Field) => cells[index.get(key) ?? -1]?.trim() ?? "";
     const email = get("email").toLowerCase();
+    const id = db.accounts[email];
+    const previous = people.get(id);
     const key = createHash("sha256")
-      .update(JSON.stringify([headers, i, cells]))
+      .update(JSON.stringify([headers, i, cells, id, previous]))
       .digest("hex");
-    const preview = {
+    const preview: Preview = {
+      action: id ? "update" : "import",
       key,
       row: i + 2,
       email,
@@ -103,7 +133,7 @@ export function parseSheet(
       slots: get("slots"),
       issue: "",
     };
-    const candidate: Candidate = { preview };
+    const candidate: Candidate = { preview, previous };
     results.push(candidate);
     function field(k: Field, max: number, required = false) {
       const value = get(k);
@@ -116,21 +146,27 @@ export function parseSheet(
         /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254,
         "Invalid email.",
       );
+      const newest = latest.get(email)!;
       ensure(
-        !db.accounts[email],
-        "Existing account. No changes.",
+        newest.row === preview.row,
+        "Older response. See row #" + newest.row + ".",
       );
-      ensure(!seen.has(email), "Duplicate email.");
+      ensure(
+        !id || previous?.role === "vanguard",
+        "Existing account is not a Vanguard.",
+      );
       ensure(/^setuju$/i.test(get("consent")), "Missing consent.");
       ensure(/^[12]$/.test(preview.slots), "Select 1 or 2 slots.");
+      if (previous) checkSlots(db, previous, Number(preview.slots));
       candidate.photo = fileId(get("photo"), "profile picture");
       candidate.board = fileId(get("board"), "moodboard");
       const contact = field("contact", 100) || field("lineId", 64);
       ensure(contact, "Missing PDKT contact.");
       candidate.profile = {
-        id: crypto.randomUUID(),
+        ...previous,
+        id: id ?? crypto.randomUUID(),
         role: "vanguard",
-        imported: "sheets",
+        imported: previous ? previous.imported : "sheets",
         name: field("name", 80, true),
         nick: field("nick", 40, true),
         major: field("major", 80, true),
@@ -139,14 +175,27 @@ export function parseSheet(
         contact,
         lineId: field("lineId", 64),
         instagram: socialProfile("instagram", field("instagram", 500)),
-        linkedin: socialProfile("linkedin", field("linkedin", 500)),
+        linkedin: index.has("linkedin")
+          ? socialProfile("linkedin", field("linkedin", 500))
+          : previous?.linkedin,
         tags: field("tags", 500),
         mbti: field("mbti", 40),
         traits: field("traits", 250),
         preference: field("preference", 1000),
         bio: field("bio", 1500, true),
       };
-      seen.add(email);
+      if (previous) {
+        for (const k of [
+          "faculty",
+          "lineId",
+          "instagram",
+          "tags",
+          "mbti",
+          "traits",
+          "preference",
+        ] as const)
+          if (!index.has(k)) candidate.profile[k] = previous[k];
+      }
     } catch (e) {
       if (!(e instanceof Invalid)) throw e;
       preview.issue = e.message;
@@ -155,9 +204,29 @@ export function parseSheet(
   return results;
 }
 
-export function insertVanguard(db: Database, email: string, profile: Profile) {
-  if (db.accounts[email]) return false;
-  db.accounts[email] = profile.id;
-  db.people.push(profile);
-  return true;
+export function saveVanguard(db: Database, row: Candidate, update: boolean) {
+  const {
+    profile,
+    previous,
+    preview: { email },
+  } = row;
+  ensure(profile && profile.role === "vanguard");
+  const id = db.accounts[email];
+  const stale = "Profile changed. Preview again.";
+  if (!update) {
+    ensure(!id && !previous, stale);
+    db.accounts[email] = profile.id;
+    db.people.push(profile);
+    return;
+  }
+  const index = db.people.findIndex((person) => person.id === id);
+  ensure(
+    previous &&
+      id === profile.id &&
+      db.people[index]?.role === "vanguard" &&
+      JSON.stringify(db.people[index]) === JSON.stringify(previous),
+    stale,
+  );
+  checkSlots(db, db.people[index], profile.slots!);
+  db.people[index] = profile;
 }

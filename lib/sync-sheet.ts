@@ -1,7 +1,7 @@
 import { JWT } from "google-auth-library";
 import { access } from "./storage";
 import { ensure, Invalid } from "./rules";
-import { parseSheet, insertVanguard } from "./sheet";
+import { parseSheet, responseValues, saveVanguard } from "./sheet";
 import { convertImage } from "./image";
 
 const sheetId = "1KV-NSQnKAJwAdX8tNukWioNO0GRm6Cgb5gTh4ogVWGs";
@@ -58,7 +58,7 @@ async function driveImage(
   });
 }
 
-export async function syncSheet(keys?: string[]) {
+export async function syncSheet(keys?: string[], updates: string[] = []) {
   if (keys)
     ensure(
       keys.length > 0 && keys.length <= 4 && new Set(keys).size === keys.length,
@@ -81,14 +81,22 @@ export async function syncSheet(keys?: string[]) {
     return data;
   }
   // Resolve the stable tab ID first. batchGetByDataFilter requires write scopes.
-  const { sheets } = await readSheet("?fields=sheets(properties(sheetId,title))");
+  const { sheets } = await readSheet(
+    "?fields=sheets(properties(sheetId,title))",
+  );
   const tab = sheets?.find(
-    (s: { properties: { sheetId: number } }) => s.properties.sheetId === 820049335,
+    (s: { properties: { sheetId: number } }) =>
+      s.properties.sheetId === 820049335,
   )?.properties.title;
   ensure(typeof tab === "string", "Response tab not found.");
   const range = "'" + tab.replaceAll("'", "''") + "'!A:ZZ";
-  const { values } = await readSheet("/values/" + encodeURIComponent(range));
-  ensure(Array.isArray(values), "No responses found.");
+  // Fetch raw date serials alongside formatted phone numbers in one snapshot.
+  const grid = await readSheet(
+    "?ranges=" +
+      encodeURIComponent(range) +
+      "&fields=sheets(data(rowData(values(formattedValue,effectiveValue(numberValue)))))",
+  );
+  const values = responseValues(grid.sheets?.[0]?.data?.[0]?.rowData ?? []);
   const rows = await access(false, (db) => parseSheet(values, db));
   if (!keys) return { rows: rows.map((r) => r.preview) };
   const prepared = await Promise.all(
@@ -99,13 +107,17 @@ export async function syncSheet(keys?: string[]) {
           key,
           issue: row?.preview.issue || "Response changed. Preview again.",
         };
+      const update = updates.includes(key);
+      if (update !== (row.preview.action === "update"))
+        return { key, issue: "Action changed. Preview again." };
       try {
         const photo = await driveImage(headers, row.photo, "photo");
         const board = await driveImage(headers, row.board, "board");
         return {
           key,
           issue: "",
-          email: row.preview.email,
+          row,
+          update,
           profile: row.profile,
           photo,
           board,
@@ -127,15 +139,19 @@ export async function syncSheet(keys?: string[]) {
     (db) => {
       const results = prepared.map((item) => {
         if (!item.profile) return { key: item.key, issue: item.issue };
-        if (!insertVanguard(db, item.email, item.profile))
-          return { key: item.key, issue: "Existing account. No changes." };
+        try {
+          saveVanguard(db, item.row, item.update);
+        } catch (e) {
+          if (!(e instanceof Invalid)) throw e;
+          return { key: item.key, issue: e.message };
+        }
         for (const kind of ["photo", "board"] as const) {
           const id = crypto.randomUUID();
           images.set(id, item[kind]);
           item.profile[kind] = "/api/kajasep?image=" + id;
         }
         db.lastImport = Date.now();
-        return { key: item.key, issue: "Imported" };
+        return { key: item.key, issue: item.update ? "Updated" : "Imported" };
       });
       return { results };
     },

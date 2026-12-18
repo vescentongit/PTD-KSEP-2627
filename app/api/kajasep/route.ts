@@ -9,7 +9,7 @@ import {
   socialProfile,
   type Profile,
   type Role,
-  stats,
+  checkSlots,
 } from "@/lib/rules";
 import { convertImage } from "@/lib/image";
 import { syncSheet } from "@/lib/sync-sheet";
@@ -90,6 +90,7 @@ async function handle(req: NextRequest) {
     return json(
       await syncSheet(
         action === "sheet-import" ? form.getAll("key").map(String) : undefined,
+        form.getAll("update").map(String),
       ),
     );
   }
@@ -164,14 +165,7 @@ async function handle(req: NextRequest) {
             };
           } else {
             const slots = Number(field("slots"));
-            ensure(slots === 1 || slots === 2);
-            const s = stats(db, me);
-            ensure(
-              slots >=
-                s.accepted +
-                  (s.queued ? Math.max(1, s.queued - Number(!s.rejected)) : 0),
-              "You can’t remove a slot that’s already in use.",
-            );
+            checkSlots(db, me, slots);
             me = {
               ...me,
               ...uploads,

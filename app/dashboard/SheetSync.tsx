@@ -3,10 +3,11 @@ import { usePortal } from "@/components/portal";
 import type { Preview } from "@/lib/sheet";
 import styles from "./SheetSync.module.css";
 
-async function request(keys?: string[]) {
+async function request(keys?: string[], updates: string[] = []) {
   const form = new FormData();
   form.set("action", keys ? "sheet-import" : "sheet-preview");
   keys?.forEach((key) => form.append("key", key));
+  updates.forEach((key) => form.append("update", key));
   const res = await fetch("/api/kajasep", { method: "POST", body: form });
   const result = await res.json();
   if (!res.ok) throw Error(result.error || "Log in again to continue.");
@@ -20,10 +21,14 @@ export function SheetSync() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const ready = rows.filter((r) => !r.issue);
+  const fresh = ready.filter((r) => r.action === "import").map((r) => r.key);
+  const updates = ready
+    .filter((r) => r.action === "update" && selected.includes(r.key))
+    .map((r) => r.key);
   async function run(importing: boolean) {
     setPending(true);
     setMessage(
-      importing ? "Importing profiles and images…" : "Reading responses…",
+      importing ? "Syncing profiles and images…" : "Reading responses…",
     );
     try {
       if (!importing) {
@@ -33,14 +38,19 @@ export function SheetSync() {
         setRows(rows);
         setMessage(
           rows.length
-            ? "Review each email before granting Vanguard access. Images are checked during import."
+            ? "Review each email. Only the latest response per email is eligible."
             : "No responses yet.",
         );
       } else {
-        let count = 0;
+        let imported = 0,
+          updated = 0;
         for (let i = 0; i < selected.length; i += 4) {
+          const batch = selected.slice(i, i + 4);
           const { results }: { results: Pick<Preview, "key" | "issue">[] } =
-            await request(selected.slice(i, i + 4));
+            await request(
+              batch,
+              batch.filter((key) => updates.includes(key)),
+            );
           setRows((prev) =>
             prev.map((row) => ({
               ...row,
@@ -50,7 +60,8 @@ export function SheetSync() {
           select((prev) =>
             prev.filter((key) => !results.some((r) => r.key === key)),
           );
-          count += results.filter((r) => r.issue === "Imported").length;
+          imported += results.filter((r) => r.issue === "Imported").length;
+          updated += results.filter((r) => r.issue === "Updated").length;
           setMessage(
             "Processed " +
               (i + results.length) +
@@ -60,11 +71,7 @@ export function SheetSync() {
           );
         }
         setMessage(
-          "Imported " +
-            count +
-            " of " +
-            selected.length +
-            ". Review skipped rows below.",
+          `Imported ${imported} · Updated ${updated} · Skipped ${selected.length - imported - updated}`,
         );
       }
     } catch (e) {
@@ -81,7 +88,7 @@ export function SheetSync() {
       <h3>Vanguard · Google Sheets</h3>
       <small>
         {data.lastImport
-          ? "Last import · " +
+          ? "Last sync · " +
             new Date(data.lastImport).toLocaleString("en-GB", {
               timeZone: "Asia/Jakarta",
             }) +
@@ -89,8 +96,8 @@ export function SheetSync() {
           : "No profiles imported yet."}
       </small>
       <p>
-        Only new profiles are added. Existing accounts and website edits stay
-        unchanged.
+        Existing profiles are skipped by default. Select Update to replace
+        profile details and images with the latest response.
       </p>
       {data.demo ? (
         <p>Google Sheets is unavailable in demo mode.</p>
@@ -106,17 +113,17 @@ export function SheetSync() {
       <div role="status">{message}</div>
       {rows.length > 0 && (
         <>
-          {ready.length > 0 && (
+          {fresh.length > 0 && (
             <label>
               <input
                 type="checkbox"
                 disabled={pending}
-                checked={selected.length === ready.length}
+                checked={fresh.every((key) => selected.includes(key))}
                 onChange={(e) =>
-                  select(e.target.checked ? ready.map((r) => r.key) : [])
+                  select(e.target.checked ? [...fresh, ...updates] : updates)
                 }
               />
-              Select all eligible profiles ({ready.length})
+              Select all new profiles ({fresh.length})
             </label>
           )}
           <div className={styles.rows}>
@@ -142,20 +149,40 @@ export function SheetSync() {
                   {row.email}
                   <br />
                   <small>
-                    {row.issue ||
-                      row.slots + (row.slots === "1" ? " slot" : " slots")}
+                    {row.issue || (
+                      <>
+                        {row.action === "import"
+                          ? "Import"
+                          : "Update existing profile"}
+                        {" · "}
+                        {row.slots}
+                        {row.slots === "1" ? " slot" : " slots"}
+                      </>
+                    )}
                   </small>
                 </span>
               </label>
             ))}
           </div>
+          {updates.length > 0 && (
+            <small>
+              Updating {updates.length} existing{" "}
+              {updates.length === 1 ? "profile" : "profiles"} will overwrite
+              website edits. Queues and decisions stay unchanged.
+            </small>
+          )}
           {ready.length > 0 && (
             <button
               className="primary"
               disabled={pending || !selected.length}
               onClick={() => run(true)}
             >
-              Import selected ({selected.length})
+              {updates.length === 0
+                ? "Import selected"
+                : updates.length === selected.length
+                  ? "Update selected"
+                  : "Sync selected"}{" "}
+              ({selected.length})
             </button>
           )}
         </>

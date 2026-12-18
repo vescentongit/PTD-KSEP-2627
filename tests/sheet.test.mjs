@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSheet, insertVanguard } from "../lib/sheet.ts";
+import { parseSheet, responseValues, saveVanguard } from "../lib/sheet.ts";
 
 const headers = [
   "Email Address",
@@ -29,29 +29,97 @@ const row = [
   "a".repeat(114),
 ];
 const admin = "admin@example.org";
-test("import preserves website edits and ignores duplicates", () => {
-  const db = { accounts: {}, people: [] };
-  const [a, b] = parseSheet([headers, row, row], db);
+test("only the newest response is eligible even if the sheet is sorted", () => {
+  const db = { accounts: {}, people: [], entries: [] };
+  const [a, b] = parseSheet(
+    [
+      ["Timestamp", ...headers],
+      ["45500.2", ...row],
+      ["45500.1", ...row],
+    ],
+    db,
+  );
   assert.equal(a.preview.issue, "");
   assert.equal(a.photo, "photo");
   assert.equal(a.board, "board");
   assert.equal(a.profile.slots, 2);
   assert.equal(a.profile.tags.length, 114);
-  assert.match(b.preview.issue, /Duplicate/);
-  assert.ok(insertVanguard(db, a.preview.email, a.profile));
-  db.people[0].name = "Edited";
-  assert.equal(
-    insertVanguard(db, a.preview.email, { ...a.profile, name: "Overwrite" }),
-    false,
+  assert.match(b.preview.issue, /Older/);
+  const [old, invalid] = parseSheet(
+    [headers, row, [row[0].toLowerCase(), ""]],
+    db,
   );
-  assert.match(
-    parseSheet([headers, row], db)[0].preview.issue,
-    /Existing/,
+  assert.match(old.preview.issue, /Older/);
+  assert.ok(invalid.preview.issue);
+  assert.equal(invalid.profile, undefined);
+});
+test("only date serials replace formatted cells", () => {
+  const data = responseValues([
+    {
+      values: [
+        { formattedValue: "Timestamp" },
+        { formattedValue: "No. Whatsapp" },
+      ],
+    },
+    {
+      values: [
+        { formattedValue: "date", effectiveValue: { numberValue: 45500.2 } },
+        { formattedValue: "0123", effectiveValue: { numberValue: 123 } },
+      ],
+    },
+  ]);
+  assert.deepEqual(data[1], ["45500.2", "0123"]);
+});
+test("update is opt-in, retains ID, absent columns and all application history", () => {
+  const db = { accounts: {}, people: [], entries: [] };
+  const preview = () => parseSheet([headers, row], db)[0];
+  const first = preview();
+  saveVanguard(db, first, false);
+  const id = first.profile.id;
+  db.people[0].name = "Website";
+  db.people[0].linkedin = "https://www.linkedin.com/in/test/";
+  db.entries.push(
+    { mentor: id, state: "accepted" },
+    { mentor: id, state: "active" },
   );
-  assert.equal(db.people[0].name, "Edited");
+  const history = structuredClone(db.entries);
+  const update = preview();
+  assert.equal(update.preview.action, "update");
+  assert.notEqual(update.preview.key, first.preview.key);
+  assert.throws(() => saveVanguard(db, update, false));
+  assert.equal(db.people[0].name, "Website");
+  saveVanguard(db, update, true);
+  assert.equal(db.people.length, 1);
+  assert.equal(db.people[0].id, id);
+  assert.equal(db.people[0].name, row[1]);
+  assert.ok(db.people[0].linkedin);
+  assert.deepEqual(db.entries, history);
+});
+test("stale updates, occupied slots and Ca-KSEP accounts are protected", () => {
+  const db = { accounts: {}, people: [], entries: [] };
+  saveVanguard(db, parseSheet([headers, row], db)[0], false);
+  const id = db.people[0].id;
+  const one = [...row];
+  one[5] = "1";
+  const preview = () => parseSheet([headers, one], db)[0];
+  const stale = preview();
+  db.people[0] = { ...db.people[0], name: "Just edited" };
+  assert.notEqual(preview().preview.key, stale.preview.key);
+  assert.throws(() => saveVanguard(db, stale, true), /changed/);
+  const pending = preview();
+  db.entries.push(
+    { mentor: id, state: "accepted" },
+    { mentor: id, state: "active" },
+  );
+  assert.throws(() => saveVanguard(db, pending, true), /slot/);
+  assert.match(preview().preview.issue, /slot/);
+  db.people[0].role = "ca";
+  assert.match(preview().preview.issue, /not a Vanguard/);
 });
 test("admin email imports as a normal Vanguard without stored privileges", () => {
-  const [result] = parseSheet([headers, [admin, ...row.slice(1)]], {accounts:{}});
+  const [result] = parseSheet([headers, [admin, ...row.slice(1)]], {
+    accounts: {},
+  });
   assert.equal(result.profile.role, "vanguard");
   assert.equal(result.profile.admin, undefined);
 });
@@ -74,10 +142,9 @@ test("column order is flexible and changes invalidate the preview", () => {
   cells[5] = "1";
   const [a, b] = [row, cells].map(
     (data) =>
-      parseSheet(
-        [[...headers].reverse(), [...data].reverse()],
-        { accounts: {} },
-      )[0],
+      parseSheet([[...headers].reverse(), [...data].reverse()], {
+        accounts: {},
+      })[0],
   );
   assert.notEqual(a.preview.key, b.preview.key);
   assert.equal(b.profile.slots, 1);

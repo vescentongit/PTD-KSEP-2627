@@ -90,6 +90,12 @@ export function stats(db: Database, p: Profile) {
     available: queued < capacity,
   };
 }
+export function checkSlots(db: Database, profile: Profile, slots: number) {
+  ensure(slots === 1 || slots === 2, "Select 1 or 2 slots.");
+  const { accepted, queued, rejected } = stats(db, profile);
+  const reserved = queued ? Math.max(1, queued - Number(!rejected)) : 0;
+  ensure(slots >= accepted + reserved, "You can’t remove a slot that’s already in use.");
+}
 export function change(
   db: Database,
   user: Profile,
