@@ -31,6 +31,7 @@ const columns = {
 };
 type Field = keyof typeof columns;
 export type Preview = {
+  convertsAscendant?: boolean;
   action: "import" | "update";
   key: string;
   row: number;
@@ -78,6 +79,29 @@ function fileId(value: string, label: string) {
   );
   return id;
 }
+export function rosterEmails([headers, ...rows]: string[][]) {
+  const matches = headers?.flatMap((title, i) =>
+    columns.email.test(title.trim().toLowerCase().replace(/\s+/g, " "))
+      ? [i]
+      : [],
+  );
+  ensure(matches?.length === 1, "Check the email column in Form Responses 1.");
+  return new Set(
+    rows.map((row) => row[matches[0]]?.trim().toLowerCase()).filter(Boolean),
+  );
+}
+
+function canConvert(db: Database, previous: Profile) {
+  return (
+    previous.role === "ca" &&
+    !db.entries.some(
+      (e) =>
+        (e.ca === previous.id || e.mentor === previous.id) &&
+        (e.state === "active" || e.state === "accepted"),
+    )
+  );
+}
+
 export function parseSheet([headers, ...rows]: string[][], db: Database) {
   ensure(headers?.length, "The response tab is empty.");
   const index = new Map<Field, number>();
@@ -125,6 +149,7 @@ export function parseSheet([headers, ...rows]: string[][], db: Database) {
       .update(JSON.stringify([headers, i, cells, id, previous]))
       .digest("hex");
     const preview: Preview = {
+      convertsAscendant: previous?.role === "ca",
       action: id ? "update" : "import",
       key,
       row: i + 2,
@@ -152,8 +177,10 @@ export function parseSheet([headers, ...rows]: string[][], db: Database) {
         "Older response. See row #" + newest.row + ".",
       );
       ensure(
-        !id || previous?.role === "vanguard",
-        "Existing account is not a Vanguard.",
+        !id ||
+          previous?.role === "vanguard" ||
+          (previous && canConvert(db, previous)),
+        "Existing account is not a Vanguard. Resolve any active or accepted PDKT first.",
       );
       ensure(/^setuju$/i.test(get("consent")), "Missing consent.");
       ensure(/^[12]$/.test(preview.slots), "Select 1 or 2 slots.");
@@ -163,10 +190,10 @@ export function parseSheet([headers, ...rows]: string[][], db: Database) {
       const contact = field("contact", 100) || field("lineId", 64);
       ensure(contact, "Missing PDKT contact.");
       candidate.profile = {
-        ...previous,
+        ...(previous?.role === "vanguard" ? previous : {}),
         id: id ?? crypto.randomUUID(),
         role: "vanguard",
-        imported: previous ? previous.imported : "sheets",
+        imported: previous?.role === "vanguard" ? previous.imported : "sheets",
         name: field("name", 80, true),
         nick: field("nick", 40, true),
         major: field("major", 80, true),
@@ -184,7 +211,8 @@ export function parseSheet([headers, ...rows]: string[][], db: Database) {
         preference: field("preference", 1000),
         bio: field("bio", 1500, true),
       };
-      if (previous) {
+      if (previous?.role === "vanguard") {
+        // Retain website-only fields if the Form has no corresponding column.
         for (const k of [
           "faculty",
           "lineId",
@@ -223,7 +251,9 @@ export function saveVanguard(db: Database, row: Candidate, update: boolean) {
   ensure(
     previous &&
       id === profile.id &&
-      db.people[index]?.role === "vanguard" &&
+      db.people[index] &&
+      (db.people[index].role === "vanguard" ||
+        canConvert(db, db.people[index])) &&
       JSON.stringify(db.people[index]) === JSON.stringify(previous),
     stale,
   );

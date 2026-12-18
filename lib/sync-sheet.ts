@@ -1,7 +1,12 @@
 import { JWT } from "google-auth-library";
 import { access } from "./storage";
 import { ensure, Invalid } from "./rules";
-import { parseSheet, responseValues, saveVanguard } from "./sheet";
+import {
+  parseSheet,
+  responseValues,
+  rosterEmails,
+  saveVanguard,
+} from "./sheet";
 import { convertImage } from "./image";
 
 const sheetId = "1KV-NSQnKAJwAdX8tNukWioNO0GRm6Cgb5gTh4ogVWGs";
@@ -58,12 +63,10 @@ async function driveImage(
   });
 }
 
-export async function syncSheet(keys?: string[], updates: string[] = []) {
-  if (keys)
-    ensure(
-      keys.length > 0 && keys.length <= 4 && new Set(keys).size === keys.length,
-    );
-  const headers = await authorize();
+async function readResponses(
+  headers: Record<string, string>,
+  emailOnly = false,
+) {
   const base = "https://sheets.googleapis.com/v4/spreadsheets/" + sheetId;
   async function readSheet(path: string) {
     const res = await fetch(base + path, {
@@ -89,14 +92,58 @@ export async function syncSheet(keys?: string[], updates: string[] = []) {
       s.properties.sheetId === 820049335,
   )?.properties.title;
   ensure(typeof tab === "string", "Response tab not found.");
-  const range = "'" + tab.replaceAll("'", "''") + "'!A:ZZ";
+  const prefix = "'" + tab.replaceAll("'", "''") + "'!";
+  if (emailOnly) {
+    // Form Responses 1 currently collects the verified email in column B.
+    const column = await readSheet(
+      "/values/" + encodeURIComponent(prefix + "B:B"),
+    );
+    if (column.values?.[0]?.[0] === "Email Address")
+      return column.values as string[][];
+  }
+  const range = prefix + "A:ZZ";
   // Fetch raw date serials alongside formatted phone numbers in one snapshot.
   const grid = await readSheet(
     "?ranges=" +
       encodeURIComponent(range) +
       "&fields=sheets(data(rowData(values(formattedValue,effectiveValue(numberValue)))))",
   );
-  const values = responseValues(grid.sheets?.[0]?.data?.[0]?.rowData ?? []);
+  return responseValues(grid.sheets?.[0]?.data?.[0]?.rowData ?? []);
+}
+
+// Coalesce bursts of sign-ins and cache only email addresses briefly.
+let rosterRequest: Promise<Set<string>> | undefined;
+let roster: { emails: Set<string>; expires: number } | undefined;
+export async function isOnVanguardSheet(email: string) {
+  const normalized = email.trim().toLowerCase();
+  if (roster && Date.now() < roster.expires)
+    return roster.emails.has(normalized);
+  try {
+    rosterRequest ??= authorize()
+      .then((headers) => readResponses(headers, true))
+      .then(rosterEmails)
+      .then((emails) => {
+        roster = { emails, expires: Date.now() + 10000 };
+        return emails;
+      })
+      .finally(() => {
+        rosterRequest = undefined;
+      });
+    return (await rosterRequest).has(normalized);
+  } catch {
+    throw new Invalid(
+      "Could not verify your cohort. Please refresh or contact the organizers.",
+    );
+  }
+}
+
+export async function syncSheet(keys?: string[], updates: string[] = []) {
+  if (keys)
+    ensure(
+      keys.length > 0 && keys.length <= 4 && new Set(keys).size === keys.length,
+    );
+  const headers = await authorize();
+  const values = await readResponses(headers);
   const rows = await access(false, (db) => parseSheet(values, db));
   if (!keys) return { rows: rows.map((r) => r.preview) };
   const prepared = await Promise.all(

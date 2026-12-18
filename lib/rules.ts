@@ -39,6 +39,7 @@ export type Database = {
   accounts: Record<string, string>;
 };
 export type View = {
+  pendingImport?: boolean;
   admin: boolean;
   loginOrigin?: string;
   lastImport?: number;
@@ -53,6 +54,24 @@ export type View = {
 export const deadline = Date.parse("2027-01-20T00:00:00+07:00");
 export const wait = 72 * 3600000;
 export class Invalid extends Error {}
+export function portalIdentity(
+  existing: Profile | undefined,
+  configured: Role,
+  listed: boolean,
+  id: string,
+  name: string,
+) {
+  const pendingImport = listed && configured === "ca" && existing?.role !== "vanguard";
+  if (pendingImport) {
+    const me: Profile = { id, role: "vanguard", name: name || "Vanguard" };
+    return { me, pendingImport };
+  }
+  const role = existing?.imported === "sheets" || (configured === "admin" && existing?.role === "vanguard")
+    ? "vanguard" : configured;
+  const me: Profile = existing ?? { role, id, name: role === "admin" ? "Admin" : "" };
+  ensure(me.role === role, "Your role has changed. Contact the administrator to update your profile.");
+  return { me, pendingImport };
+}
 export function socialProfile(site: "instagram" | "linkedin", input: string) {
   const value = input.trim();
   if (!value) return undefined;

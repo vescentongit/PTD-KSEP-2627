@@ -151,9 +151,11 @@ export function SheetSync() {
                   <small>
                     {row.issue || (
                       <>
-                        {row.action === "import"
-                          ? "Import"
-                          : "Update existing profile"}
+                        {row.convertsAscendant
+                          ? "Change Ascendant to Vanguard"
+                          : row.action === "import"
+                            ? "Import"
+                            : "Update existing profile"}
                         {" · "}
                         {row.slots}
                         {row.slots === "1" ? " slot" : " slots"}

@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSheet, responseValues, saveVanguard } from "../lib/sheet.ts";
+import {
+  parseSheet,
+  responseValues,
+  rosterEmails,
+  saveVanguard,
+} from "../lib/sheet.ts";
+import { portalIdentity, change } from "../lib/rules.ts";
 
 const headers = [
   "Email Address",
@@ -29,6 +35,66 @@ const row = [
   "a".repeat(114),
 ];
 const admin = "admin@example.org";
+test("verified email grants Vanguard before import, without publishing a card", () => {
+  const emails = rosterEmails([["Email Address"], ["  NARA@example.org "], []]);
+  const listed = emails.has("nara@example.org");
+  const { me, pendingImport } = portalIdentity(
+    undefined,
+    "ca",
+    listed,
+    "v",
+    "Nara",
+  );
+  assert.equal(me.role, "vanguard");
+  assert.equal(pendingImport, true);
+  assert.equal(
+    portalIdentity(
+      undefined,
+      "ca",
+      emails.has("other@example.org"),
+      "b",
+      "Other",
+    ).me.role,
+    "ca",
+  );
+  assert.equal(
+    portalIdentity(undefined, "admin", listed, "a", "Admin").me.role,
+    "admin",
+  );
+  assert.throws(() => rosterEmails([["Email missing"]]));
+  assert.throws(() =>
+    change({ people: [me], entries: [], open: true }, me, "join", "v", 1),
+  );
+});
+test("admin can correct an unused Ascendant profile while keeping its account ID", () => {
+  const ca = { id: "a", role: "ca", number: "123", name: "Nara" };
+  const db = {
+    accounts: { "nara@example.org": "a" },
+    people: [ca],
+    entries: [],
+  };
+  assert.equal(
+    portalIdentity(ca, "ca", true, ca.id, ca.name).me.role,
+    "vanguard",
+  );
+  const [candidate] = parseSheet([headers, row], db);
+  assert.equal(candidate.preview.convertsAscendant, true);
+  db.entries.push({ ca: "a", state: "active" });
+  assert.throws(() => saveVanguard(db, candidate, true));
+  db.entries[0].state = "cancelled";
+  saveVanguard(db, candidate, true);
+  const { me, pendingImport } = portalIdentity(
+    db.people[0],
+    "ca",
+    false,
+    "a",
+    "Nara",
+  );
+  assert.equal(me.role, "vanguard");
+  assert.equal(me.id, "a");
+  assert.equal(me.number, undefined);
+  assert.equal(pendingImport, false);
+});
 test("only the newest response is eligible even if the sheet is sorted", () => {
   const db = { accounts: {}, people: [], entries: [] };
   const [a, b] = parseSheet(

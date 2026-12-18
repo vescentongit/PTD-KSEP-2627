@@ -85,6 +85,9 @@ export default function Dashboard() {
     <>
       <section className="panel overview">
         <h2>{admin ? "Admin dashboard" : me.name}</h2>
+        {data.pendingImport && (
+          <p>Your email matches the Vanguard list. Your profile will appear in the catalog after the admin imports it. Refresh this page after the import.</p>
+        )}
         {ca && (
           <p>
             {me.number} · {[me.faculty, me.major].filter(Boolean).join(" · ")}
@@ -100,7 +103,7 @@ export default function Dashboard() {
           <button className="primary" onClick={start}>
             Find your KaJaSEP! <ArrowRight size={17} />
           </button>
-          {(!admin || mentor) && (
+          {!data.pendingImport && (!admin || mentor) && (
             <button className="outline" onClick={() => go("edit")}>
               Edit profile
             </button>

@@ -6,13 +6,14 @@ import {
   ensure,
   Invalid,
   project,
+  portalIdentity,
   socialProfile,
   type Profile,
   type Role,
   checkSlots,
 } from "@/lib/rules";
 import { convertImage } from "@/lib/image";
-import { syncSheet } from "@/lib/sync-sheet";
+import { isOnVanguardSheet, syncSheet } from "@/lib/sync-sheet";
 const demos = ["ca", "ca2", "v0", "admin"];
 const json = (data: unknown, status = 200) =>
   NextResponse.json(data, {
@@ -54,7 +55,7 @@ async function handle(req: NextRequest) {
     demo && key && demos.includes(key)
       ? key + "@demo.invalid"
       : session?.user.emailVerified
-        ? session.user.email.toLowerCase()
+        ? session.user.email.trim().toLowerCase()
         : null;
   if (!email) return json({
     ready, demo,
@@ -94,18 +95,15 @@ async function handle(req: NextRequest) {
       ),
     );
   }
+  const storedVanguard = !demo && configuredRole !== "vanguard" &&
+    await access(false, db => db.people.some(
+      p => p.id === db.accounts[email] && p.role === "vanguard" && (admin || p.imported === "sheets"),
+    ));
+  const listed = !demo && configuredRole === "ca" && !storedVanguard &&
+    await isOnVanguardSheet(email);
   const images = new Map<string, Buffer>();
   const uploads: Partial<Profile> = {};
-  if (
-    action === "save" &&
-    (configuredRole === "vanguard" ||
-      ((form.has("photo") || form.has("board")) &&
-        (await access(false, (db) =>
-          db.people.some(
-            (p) => p.id === db.accounts[email] && p.role === "vanguard" && (admin || p.imported === "sheets"),
-          ),
-        ))))
-  )
+  if (action === "save" && (configuredRole === "vanguard" || storedVanguard))
     for (const k of ["board", "photo"] as const) {
       const file = form.get(k);
       if (file instanceof File && file.size) {
@@ -134,17 +132,13 @@ async function handle(req: NextRequest) {
       (db) => {
         const id = db.accounts[email] ?? crypto.randomUUID();
         const existing = db.people.find((p) => p.id === id);
-        const role =
-          existing?.imported === "sheets" || (admin && existing?.role === "vanguard")
-            ? "vanguard"
-            : configuredRole;
-        let me =
-          existing ??
-          ({ role, id, name: role === "admin" ? "Admin" : "" } as Profile);
-        ensure(
-          me.role === role,
-          "Your role has changed. Contact the administrator to update your profile.",
-        );
+        const identity = portalIdentity(existing, configuredRole, listed, id, session?.user.name ?? "");
+        let me = identity.me;
+        const role = me.role;
+        if (identity.pendingImport) {
+          ensure(!write, "Your Vanguard profile is awaiting import. Refresh after the admin syncs it.");
+          return { ...project(db, me, demo, admin), pendingImport: true };
+        }
         if (action === "save") {
           ensure(role !== "admin");
           const name = field("name", 80, true),
