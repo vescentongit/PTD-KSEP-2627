@@ -94,6 +94,22 @@ test("only owner can decide, only applicants see contact, only name shown", () =
   assert.equal(project(db, v, false).people[0].number, undefined);
   assert.equal(project(db, w, false).entries.length, 0);
 });
+test("admin Vanguard sees all applications but decides only their own", () => {
+  const { db, act } = setup();
+  const own = act(a, "join", "v");
+  const other = act(b, "join", "w");
+  const view = project(db, v, false, true);
+  assert.equal(view.admin, true);
+  assert.equal(view.entries.length, 2);
+  assert.equal(project(db, v, false).entries.length, 1);
+  assert.throws(() => change(db, v, "meet", other, start, true), Invalid);
+  change(db, v, "meet", own, start, true);
+  change(db, v, "accept", own, start, true);
+  assert.equal(db.entries[0].state, "accepted");
+  change(db, v, "toggle", "", start, true);
+  assert.equal(db.open, false);
+  assert.throws(() => act(v, "toggle"), Invalid);
+});
 test("admin switch and WIB cutoff", () => {
   const { act } = setup();
   assert.throws(() => act(a, "toggle"), Invalid);

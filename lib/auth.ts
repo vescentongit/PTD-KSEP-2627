@@ -1,11 +1,17 @@
 import { betterAuth } from "better-auth";
 import { Pool } from "pg";
+// A local .env copied into Vercel must not send OAuth callbacks to localhost.
+const configuredURL = process.env.BETTER_AUTH_URL?.trim();
+export const authOrigin =
+  process.env.VERCEL === "1" && !configuredURL?.startsWith("https://")
+    ? "https://ptd-ksep-2627.vercel.app"
+    : configuredURL && new URL(configuredURL).origin;
 export const ready = !!(
   process.env.DATABASE_URL &&
   process.env.GOOGLE_CLIENT_ID &&
   process.env.GOOGLE_CLIENT_SECRET &&
   process.env.BETTER_AUTH_SECRET &&
-  process.env.BETTER_AUTH_URL &&
+  authOrigin &&
   process.env.ADMIN_EMAIL
 );
 export const demo =
@@ -19,7 +25,7 @@ export const pool = new Pool({
 export const auth = ready
   ? betterAuth({
       database: pool,
-      baseURL: process.env.BETTER_AUTH_URL,
+      baseURL: authOrigin,
       secret: process.env.BETTER_AUTH_SECRET,
       socialProviders: {
         google: {

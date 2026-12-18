@@ -66,6 +66,10 @@ export function useSessionState() {
         );
       set(result);
       if (!result.me) {
+        if (!form && new URLSearchParams(location.search).get("login") === "1") {
+          history.replaceState(null, "", location.pathname);
+          setLogin(true);
+        }
         if (next) go("home");
         return;
       }
@@ -110,19 +114,30 @@ export function useSessionState() {
           !key ? "home" : key.startsWith("ca") ? "list" : "profile",
         );
       } else if (key) {
+        if (data.loginOrigin && location.origin !== data.loginOrigin) {
+          location.assign(data.loginOrigin + "/?login=1");
+          return;
+        }
         const result = await client.signIn.social({
           provider: "google",
           callbackURL: "/?welcome=1",
+          disableRedirect: true,
         });
-        if (result.error) throw Error();
+        if (result.error || !result.data?.url) {
+          fail(result.error?.status === 403
+            ? "Login was blocked. Open the main site and try again."
+            : "Google sign-in could not start. Please try again.");
+          return;
+        }
+        location.assign(result.data.url);
       } else {
         const result = await client.signOut();
         if (result.error) throw Error();
-        set({ ready: true });
+        set({ ready: true, loginOrigin: data.loginOrigin });
         go("home");
       }
     } catch {
-      fail("Could not refresh your session. Please try again.");
+      fail(key ? "Could not connect to Google sign-in. Check your connection and try again." : "Could not log out. Please try again.");
     } finally {
       setBusy(false);
     }

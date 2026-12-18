@@ -39,6 +39,8 @@ export type Database = {
   accounts: Record<string, string>;
 };
 export type View = {
+  admin: boolean;
+  loginOrigin?: string;
   lastImport?: number;
   me?: Profile;
   people: Profile[];
@@ -94,10 +96,11 @@ export function change(
   action: string,
   id: string,
   now = Date.now(),
+  admin = user.role === "admin",
 ) {
   const { role } = user;
   if (action === "toggle") {
-    ensure(role === "admin");
+    ensure(admin);
     db.open = !db.open;
     return;
   }
@@ -169,9 +172,9 @@ export function change(
   }
   e.end = now;
 }
-export function project(db: Database, me: Profile, demo: boolean): View {
+export function project(db: Database, me: Profile, demo: boolean, admin = me.role === "admin"): View {
   const entries = db.entries.filter(
-    (e) => me.role === "admin" || [e.ca, e.mentor].includes(me.id),
+    (e) => admin || [e.ca, e.mentor].includes(me.id),
   );
   const cards = db.people
     .filter((p) => p.role === "vanguard")
@@ -179,7 +182,7 @@ export function project(db: Database, me: Profile, demo: boolean): View {
       ...p,
       ...stats(db, p),
       contact:
-        me.role === "admin" ||
+        admin ||
         me.id === p.id ||
         entries.some(
           (e) => e.mentor === p.id && ["active", "accepted"].includes(e.state),
@@ -188,11 +191,11 @@ export function project(db: Database, me: Profile, demo: boolean): View {
           : undefined,
     }));
   const people =
-    me.role === "admin"
+    admin
       ? db.people
       : db.people
           .filter((p) => entries.some((e) => e.ca === p.id))
           .map(({ id, name, role }) => ({ id, name, role }));
-  return { me, people, entries, cards, open: db.open, demo, ready: true,
-    lastImport: me.role === "admin" ? db.lastImport : undefined };
+  return { me, admin, people, entries, cards, open: db.open, demo, ready: true,
+    lastImport: admin ? db.lastImport : undefined };
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth, ready, demo } from "@/lib/auth";
+import { auth, ready, demo, authOrigin } from "@/lib/auth";
 import { access, picture } from "@/lib/storage";
 import {
   change,
@@ -24,9 +24,7 @@ async function handle(req: NextRequest) {
   if (write)
     ensure(
       req.headers.get("origin") ===
-        (demo
-          ? req.nextUrl.origin
-          : new URL(process.env.BETTER_AUTH_URL || req.url).origin),
+        (demo ? req.nextUrl.origin : authOrigin),
       "Invalid request origin.",
     );
   const form = write ? await req.formData() : new FormData();
@@ -58,7 +56,10 @@ async function handle(req: NextRequest) {
       : session?.user.emailVerified
         ? session.user.email.toLowerCase()
         : null;
-  if (!email) return json({ ready, demo }, write ? 401 : 200);
+  if (!email) return json({
+    ready, demo,
+    loginOrigin: ready ? authOrigin : undefined,
+  }, write ? 401 : 200);
   const img = req.nextUrl.searchParams.get("image");
   if (!write && img) {
     const b = await picture(img);
@@ -83,11 +84,11 @@ async function handle(req: NextRequest) {
           ).includes(email)
         ? "vanguard"
         : "ca";
+  const admin = configuredRole === "admin";
   if (action === "sheet-preview" || action === "sheet-import") {
-    ensure(!demo && configuredRole === "admin");
+    ensure(!demo && admin);
     return json(
       await syncSheet(
-        email,
         action === "sheet-import" ? form.getAll("key").map(String) : undefined,
       ),
     );
@@ -97,11 +98,10 @@ async function handle(req: NextRequest) {
   if (
     action === "save" &&
     (configuredRole === "vanguard" ||
-      (configuredRole === "ca" &&
-        (form.has("photo") || form.has("board")) &&
+      ((form.has("photo") || form.has("board")) &&
         (await access(false, (db) =>
           db.people.some(
-            (p) => p.id === db.accounts[email] && p.imported === "sheets",
+            (p) => p.id === db.accounts[email] && p.role === "vanguard" && (admin || p.imported === "sheets"),
           ),
         ))))
   )
@@ -134,7 +134,7 @@ async function handle(req: NextRequest) {
         const id = db.accounts[email] ?? crypto.randomUUID();
         const existing = db.people.find((p) => p.id === id);
         const role =
-          configuredRole === "ca" && existing?.imported === "sheets"
+          existing?.imported === "sheets" || (admin && existing?.role === "vanguard")
             ? "vanguard"
             : configuredRole;
         let me =
@@ -194,8 +194,8 @@ async function handle(req: NextRequest) {
           }
           db.accounts[email] = id;
           db.people = db.people.filter((p) => p.id !== id).concat(me);
-        } else if (write) change(db, me, action, field("id"));
-        return project(db, me, demo);
+        } else if (write) change(db, me, action, field("id"), Date.now(), admin);
+        return project(db, me, demo, admin);
       },
       images,
     ),

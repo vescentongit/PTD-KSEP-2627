@@ -22,7 +22,7 @@ export function Providers({ children }: { children: ReactNode }) {
     sync,
   } = value;
   const { me, demo } = data;
-  const admin = me?.role === "admin",
+  const admin = data.admin,
     ca = me?.role === "ca";
   const pathname = usePathname();
   const message = error && (

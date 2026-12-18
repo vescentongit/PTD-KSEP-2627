@@ -31,7 +31,7 @@ const row = [
 const admin = "admin@example.org";
 test("import preserves website edits and ignores duplicates", () => {
   const db = { accounts: {}, people: [] };
-  const [a, b] = parseSheet([headers, row, row], db, admin);
+  const [a, b] = parseSheet([headers, row, row], db);
   assert.equal(a.preview.issue, "");
   assert.equal(a.photo, "photo");
   assert.equal(a.board, "board");
@@ -45,22 +45,26 @@ test("import preserves website edits and ignores duplicates", () => {
     false,
   );
   assert.match(
-    parseSheet([headers, row], db, admin)[0].preview.issue,
+    parseSheet([headers, row], db)[0].preview.issue,
     /Existing/,
   );
   assert.equal(db.people[0].name, "Edited");
 });
-test("missing images, invalid slots, admin and missing consent cannot be imported", () => {
+test("admin email imports as a normal Vanguard without stored privileges", () => {
+  const [result] = parseSheet([headers, [admin, ...row.slice(1)]], {accounts:{}});
+  assert.equal(result.profile.role, "vanguard");
+  assert.equal(result.profile.admin, undefined);
+});
+test("missing images, invalid slots and missing consent cannot be imported", () => {
   for (const [index, value] of [
     [8, ""],
     [7, "https://example.org/open?id=file"],
     [5, "1, 2"],
-    [0, admin],
     [6, ""],
   ]) {
     const cells = [...row];
     cells[index] = value;
-    const [result] = parseSheet([headers, cells], { accounts: {} }, admin);
+    const [result] = parseSheet([headers, cells], { accounts: {} });
     assert.ok(result.preview.issue);
     assert.equal(result.profile, undefined);
   }
@@ -73,7 +77,6 @@ test("column order is flexible and changes invalidate the preview", () => {
       parseSheet(
         [[...headers].reverse(), [...data].reverse()],
         { accounts: {} },
-        admin,
       )[0],
   );
   assert.notEqual(a.preview.key, b.preview.key);

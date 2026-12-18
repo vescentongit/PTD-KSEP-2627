@@ -58,34 +58,38 @@ async function driveImage(
   });
 }
 
-export async function syncSheet(admin: string, keys?: string[]) {
+export async function syncSheet(keys?: string[]) {
   if (keys)
     ensure(
       keys.length > 0 && keys.length <= 4 && new Set(keys).size === keys.length,
     );
   const headers = await authorize();
-  const res = await fetch(
-    "https://sheets.googleapis.com/v4/spreadsheets/" +
-      sheetId +
-      "/values:batchGetByDataFilter",
-    {
-      method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
+  const base = "https://sheets.googleapis.com/v4/spreadsheets/" + sheetId;
+  async function readSheet(path: string) {
+    const res = await fetch(base + path, {
+      headers,
       cache: "no-store",
       signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        dataFilters: [{ gridRange: { sheetId: 820049335 } }],
-        valueRenderOption: "FORMATTED_VALUE",
-      }),
-    },
-  );
-  ensure(
-    res.ok,
-    "Cannot read Form Responses 1. Check Sheets API access and sharing.",
-  );
-  const values = (await res.json()).valueRanges?.[0]?.valueRange?.values;
+    });
+    const data = await res.json();
+    ensure(
+      res.ok,
+      data.error?.details?.[0]?.reason === "SERVICE_DISABLED"
+        ? "Enable Google Sheets API in the service account project."
+        : "Cannot read Form Responses 1. Check Sheets API access and sharing.",
+    );
+    return data;
+  }
+  // Resolve the stable tab ID first. batchGetByDataFilter requires write scopes.
+  const { sheets } = await readSheet("?fields=sheets(properties(sheetId,title))");
+  const tab = sheets?.find(
+    (s: { properties: { sheetId: number } }) => s.properties.sheetId === 820049335,
+  )?.properties.title;
+  ensure(typeof tab === "string", "Response tab not found.");
+  const range = "'" + tab.replaceAll("'", "''") + "'!A:ZZ";
+  const { values } = await readSheet("/values/" + encodeURIComponent(range));
   ensure(Array.isArray(values), "No responses found.");
-  const rows = await access(false, (db) => parseSheet(values, db, admin));
+  const rows = await access(false, (db) => parseSheet(values, db));
   if (!keys) return { rows: rows.map((r) => r.preview) };
   const prepared = await Promise.all(
     keys.map(async (key) => {

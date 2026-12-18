@@ -30,7 +30,7 @@ export default function Dashboard() {
     );
   }
 
-  const admin = me?.role === "admin",
+  const admin = data.admin,
     ca = me?.role === "ca",
     mentor = me?.role === "vanguard";
   function row(e: Entry) {
@@ -68,7 +68,7 @@ export default function Dashboard() {
           <p>Schedule your Lamaran with your KaJaSEP for 15–19 January 2027.</p>
         )}
         {ca && ongoing && !e.met && act("cancel", e.id, m?.name || "")}
-        {mentor && ongoing && (
+        {mentor && e.mentor === me?.id && ongoing && (
           <div className="controls">
             {!e.contacted && act("contact", e.id, name)}
             {!e.met && act("meet", e.id, name)}
@@ -100,7 +100,7 @@ export default function Dashboard() {
           <button className="primary" onClick={start}>
             Find your KaJaSEP! <ArrowRight size={17} />
           </button>
-          {!admin && (
+          {(!admin || mentor) && (
             <button className="outline" onClick={() => go("edit")}>
               Edit profile
             </button>
@@ -133,11 +133,18 @@ export default function Dashboard() {
         )}
       </section>
       {admin && <SheetSync />}
+      {admin && mentor && (
+        <>
+          <h3 className="sectionTitle">My DeJaSEP applicants</h3>
+          {!entries.some(e => e.mentor === me.id) && <p>No applications yet.</p>}
+          {entries.filter(e => e.mentor === me.id).reverse().map(row)}
+        </>
+      )}
       <h3 className="sectionTitle">
-        {ca ? "My PDKT" : mentor ? "DeJaSEP applicants" : "All applications"}
+        {ca ? "My PDKT" : admin && mentor ? "Other applications" : mentor ? "DeJaSEP applicants" : "All applications"}
       </h3>
-      {!entries.length && <p>No applications yet.</p>}
-      {entries.slice().reverse().map(row)}
+      {!entries.some(e => !admin || !mentor || e.mentor !== me.id) && <p>No applications yet.</p>}
+      {entries.filter(e => !admin || !mentor || e.mentor !== me.id).reverse().map(row)}
     </>
   );
 }

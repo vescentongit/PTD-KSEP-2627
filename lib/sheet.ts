@@ -60,7 +60,6 @@ function fileId(value: string, label: string) {
 export function parseSheet(
   [headers, ...rows]: string[][],
   db: Database,
-  admin: string,
 ) {
   ensure(headers?.length, "The response tab is empty.");
   const index = new Map<Field, number>();
@@ -118,7 +117,7 @@ export function parseSheet(
         "Invalid email.",
       );
       ensure(
-        email !== admin && !db.accounts[email],
+        !db.accounts[email],
         "Existing account. No changes.",
       );
       ensure(!seen.has(email), "Duplicate email.");
