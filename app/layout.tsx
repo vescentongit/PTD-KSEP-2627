@@ -6,7 +6,7 @@ import "./globals.css";
 import "./glass.css";
 export const metadata = {
   title: "PTD KSEP ITB 2026",
-  description: "Find your KaJaSEP and start getting to know the KSEP 2025 Vanguard.",
+  description: "Pendidikan Tingkat Dasar Kelompok Studi Ekonomi & Pasar Modal ITB 2026",
   icons: { icon: "/kompas.svg" },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
