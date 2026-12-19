@@ -11,7 +11,7 @@ export function Landing({ start }: { start: () => void }) {
         <div className="title">
           <div className="rose" aria-hidden="true" />
           <div className="eyebrow">
-            Kelompok Studi Ekonomi & Pasar Modal ITB Presents
+            KSEP ITB Presents
           </div>
           <h1>
             <Image

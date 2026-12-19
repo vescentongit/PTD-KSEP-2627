@@ -84,7 +84,7 @@ export function KajasepList({
                     : "Full"}{" "}
               </small>
               <b>{p.nick}</b>
-              <span>{p.major} ’25</span>
+              <span>{p.major}</span>
               <InterestTags tags={p.tags} limit={3} />
             </span>
             <ChevronRight size={18} />
