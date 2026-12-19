@@ -5,7 +5,7 @@ import type { View } from "@/lib/rules";
 import { usePortal } from "@/components/portal";
 import { KajasepModal } from "./KajasepModal";
 import { InterestTags } from "./InterestTags";
-const size = 8;
+const size = 6;
 export function KajasepList({
   cards,
   open,
@@ -107,7 +107,7 @@ export function KajasepList({
           >
             <ChevronLeft />
           </button>
-          {current + 1} / {pages}
+          <span aria-live="polite">{current + 1} / {pages}</span>
           <button
             aria-label="Next page"
             disabled={current === pages - 1}

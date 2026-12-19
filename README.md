@@ -27,7 +27,7 @@ Tanpa DATABASE_URL dan GOOGLE_CLIENT_ID, server development menampilkan dua akun
 
 1. Gunakan service account yang sama untuk [Sheets Ascendant](https://docs.google.com/spreadsheets/d/13i9FbyFqSCSwaP5nD1a7frpcdulJKNAxSTdemR6zJwc/edit#gid=523912367) dan folder foto. Berikan akses Viewer dan pastikan kedua kredensial service account tersedia di Vercel.
 2. Di dashboard admin pilih **Preview Ascendant responses**. Periksa nama, email, dan nomor Ca-KSEP terhadap daftar peserta resmi. Centang peserta yang disetujui lalu klik **Import selected**. Pengisian Form dan pratinjau saja tidak memberi akses. Email admin dan Vanguard dilewati. Nomor ganda diblokir.
-3. Peserta masuk menggunakan akun Google yang sama tanpa setup profil ulang. Nama, nama panggilan, fakultas, jurusan opsional, nomor, dan foto jika ada diambil dari respons terbaru. Foto tidak ditampilkan ke Vanguard. Peserta tidak dapat mengganti nomor dari website.
+3. Peserta masuk menggunakan akun Google yang sama tanpa setup profil ulang. Vanguard yang dipilih dapat membuka foto, nama, nama panggilan, fakultas, dan jurusan pelamar melalui **View profile** selama lamaran aktif atau diterima. Setelah lamaran ditutup, hanya nama yang tersisa di riwayat. Nomor Ca-KSEP tidak ditampilkan di profil pelamar dan tidak dapat diganti oleh peserta dari website.
 4. Koreksi data dengan memilih **Update** untuk email yang sama. Persetujuan tersimpan di Neon. Menghapus respons dari Sheets tidak mencabut akses yang telah diberikan.
 
 ## Aturan

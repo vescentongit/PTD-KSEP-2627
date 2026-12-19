@@ -84,7 +84,7 @@ test("final acceptance releases others and blocks repeat applications", () => {
   assert.throws(() => act(a, "join", "w"), Invalid);
   act(b, "join", "w");
 });
-test("only owner can decide, only applicants see contact, only name shown", () => {
+test("only owner can decide, only applicants see contact, applicant number stays private", () => {
   const { act, db } = setup(),
     id = act(a, "join", "v");
   assert.throws(() => act(w, "meet", id), Invalid);

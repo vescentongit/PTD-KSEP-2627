@@ -17,7 +17,7 @@ export const actions: Record<string, string> = {
   contact: "Confirm contact",
   meet: "Mark PDKT as complete",
   accept: "Accept",
-  reject: "Decline",
+  reject: "Reject",
   timeout: "Close for no contact",
   toggle: "Change registration status",
 };
@@ -155,11 +155,13 @@ export function useSessionState() {
     f.set("id", id);
     void sync(f, "profile");
   }
-  function act(action: string, id: string, name: string) {
+  function act(action: string, id: string, name: string, disabledReason?: string) {
     return (
       <button
         className={["accept", "join"].includes(action) ? "primary" : "outline"}
-        disabled={busy}
+        data-action={action}
+        disabled={busy || !!disabledReason}
+        aria-describedby={disabledReason ? `reason-${id}` : undefined}
         onClick={() => confirm({ action, id, name })}
       >
         {actions[action]}

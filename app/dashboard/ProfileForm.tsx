@@ -86,7 +86,7 @@ export function ProfileForm({
           {p.imported === "ascendant" ? (
             <p>Ca-KSEP number · {p.number}</p>
           ) : input("Ca-KSEP number", "number", 30)}
-          <small>Only your name appears on the KaJaSEP applicant list.</small>
+          <small>Your chosen KaJaSEP can see your name, preferred name, photo, faculty and major while your application is active or accepted.</small>
         </>
       )}
       <button className="primary" disabled={busy}>

@@ -72,9 +72,9 @@ export function KajasepModal({
       </div>
       {(selected.faculty || selected.major || selected.mbti) && (
         <div className="tags profile-facts">
-          {selected.faculty && <span title="Fakultas">{selected.faculty}</span>}
+          {selected.faculty && <span className="fact-code" title={`Fakultas · ${selected.faculty}`}>{selected.faculty}</span>}
           {selected.major && <span title="Jurusan">{selected.major}</span>}
-          {selected.mbti && <span title="MBTI">{selected.mbti}</span>}
+          {selected.mbti && <span className="fact-code" title={`MBTI · ${selected.mbti}`}>{selected.mbti}</span>}
         </div>
       )}
       <a href={selected.board} target="_blank" rel="noreferrer">

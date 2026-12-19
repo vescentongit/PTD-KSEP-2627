@@ -1,6 +1,9 @@
 "use client";
-import { ArrowRight } from "lucide-react";
-import { deadline, wait, type Entry } from "@/lib/rules";
+import { ArrowRight, UserRound } from "lucide-react";
+import { useState } from "react";
+import { canViewApplicant, deadline, wait, type Entry, type Profile } from "@/lib/rules";
+import { Modal } from "@/components/Modal";
+import { ProfilePicture } from "../kajasep/ProfilePicture";
 import { usePortal } from "@/components/portal";
 import { SheetSync } from "./SheetSync";
 import Image from "next/image";
@@ -14,12 +17,46 @@ const dates = (n: number) =>
   }) + " WIB";
 const labels = {
   accepted: "Accepted",
-  rejected: "Declined",
+  rejected: "Rejected",
   cancelled: "Cancelled",
   timeout: "No contact",
   full: "All slots filled",
   active: "Awaiting contact",
 };
+function ApplicantProfile({ person }: { person: Profile }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        className="outline"
+        aria-haspopup="dialog"
+        aria-label={`View profile of ${person.name}`}
+        onClick={() => setOpen(true)}
+      >
+        <UserRound size={17} aria-hidden="true" /> View profile
+      </button>
+      {open && (
+        <Modal close={() => setOpen(false)}>
+          <div className="identity">
+            <ProfilePicture name={person.name} photo={person.photo} />
+            <div>
+              <small>Ascendant</small>
+              <h2 id="dialog-title">{person.name}</h2>
+              {person.nick && <p>{person.nick}</p>}
+            </div>
+          </div>
+          {(person.faculty || person.major) && (
+            <div className="tags profile-facts">
+              {person.faculty && <span title="Faculty">{person.faculty}</span>}
+              {person.major && <span title="Major">{person.major}</span>}
+            </div>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export default function Dashboard() {
   const { data, now, go, start, act } = usePortal();
   const { me, people = [], cards = [], entries = [] } = data;
@@ -36,9 +73,15 @@ export default function Dashboard() {
     mentor = me?.role === "vanguard";
   function row(e: Entry) {
     const m = cards.find((p) => p.id === e.mentor),
-      name = people.find((p) => p.id === e.ca)?.name || "Applicant";
+      applicant = people.find((p) => p.id === e.ca),
+      name = applicant?.name || "Applicant";
     const ongoing = e.state === "active",
       due = e.met ? Math.min(e.met + wait, deadline) : e.created + wait;
+    const rejectReason = m?.rejected
+      ? "You’ve used your one rejection for this program."
+      : !e.met
+        ? "Mark PDKT as complete to enable Reject."
+        : undefined;
     return (
       <article className="panel" key={e.id}>
         <div className="line">
@@ -69,14 +112,22 @@ export default function Dashboard() {
           <p>Schedule your Lamaran with your KaJaSEP for 15–19 January 2027.</p>
         )}
         {ca && ongoing && !e.met && act("cancel", e.id, m?.name || "")}
-        {mentor && e.mentor === me?.id && ongoing && (
-          <div className="controls">
-            {!e.contacted && act("contact", e.id, name)}
-            {!e.met && act("meet", e.id, name)}
-            {!e.contacted && now >= due && act("timeout", e.id, name)}
-            {e.met && act("accept", e.id, name)}
-            {e.met && !m?.rejected && act("reject", e.id, name)}
-          </div>
+        {canViewApplicant(e, me) && (
+          <>
+            <div className="controls">
+              {applicant?.role === "ca" && <ApplicantProfile person={applicant} />}
+              {ongoing && (
+                <>
+                  {!e.contacted && act("contact", e.id, name)}
+                  {!e.met && act("meet", e.id, name)}
+                  {!e.contacted && now >= due && act("timeout", e.id, name)}
+                  {e.met && act("accept", e.id, name)}
+                  {act("reject", e.id, name, rejectReason)}
+                </>
+              )}
+            </div>
+            {ongoing && rejectReason && <small id={`reason-${e.id}`}>{rejectReason}</small>}
+          </>
         )}
       </article>
     );
@@ -132,7 +183,7 @@ export default function Dashboard() {
               </summary>
               {people.map((p) => (
                 <p key={p.id}>
-                  {p.name} · {p.number || "Vanguard"} · {p.faculty} {p.major}
+                  {p.name}, {p.number || "Vanguard"}, {p.faculty}, {p.major}
                 </p>
               ))}
             </details>
@@ -145,18 +196,22 @@ export default function Dashboard() {
           <SheetSync cohort="ascendant" />
         </>
       )}
-      {admin && mentor && (
+      {mentor && (
         <>
           <h3 className="sectionTitle">My DeJaSEP applicants</h3>
           {!entries.some(e => e.mentor === me.id) && <p>No applications yet.</p>}
           {entries.filter(e => e.mentor === me.id).reverse().map(row)}
         </>
       )}
-      <h3 className="sectionTitle">
-        {ca ? "My PDKT" : admin && mentor ? "Other applications" : mentor ? "DeJaSEP applicants" : "All applications"}
-      </h3>
-      {!entries.some(e => !admin || !mentor || e.mentor !== me.id) && <p>No applications yet.</p>}
-      {entries.filter(e => !admin || !mentor || e.mentor !== me.id).reverse().map(row)}
+      {(ca || admin) && (
+        <>
+          <h3 className="sectionTitle">
+            {ca ? "My PDKT" : mentor ? "Other applications" : "All applications"}
+          </h3>
+          {!entries.some(e => !mentor || e.mentor !== me.id) && <p>No applications yet.</p>}
+          {entries.filter(e => !mentor || e.mentor !== me.id).reverse().map(row)}
+        </>
+      )}
     </>
   );
 }

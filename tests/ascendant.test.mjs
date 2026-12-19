@@ -86,7 +86,7 @@ test("updates require explicit selection, preserve applications and use latest r
   assert.equal(db.entries[0].state, "accepted");
   assert.throws(() => saveAscendant(db, update, true));
 });
-test("applicant photos and identifiers are private", () => {
+test("only the chosen Vanguard can see an active or accepted applicant profile", () => {
   const db = database();
   saveAscendant(db, preview(db, row)[0], false);
   const me = db.people[0];
@@ -100,9 +100,23 @@ test("applicant photos and identifiers are private", () => {
   db.people.push(mentor);
   db.entries.push({ ca: me.id, mentor: "v", state: "active" });
   assert.equal(canViewImage(db, "photo", me), true);
-  assert.equal(canViewImage(db, "photo", mentor), false);
+  const other = { ...mentor, id: "other" };
+  assert.equal(canViewImage(db, "photo", other), false);
+  assert.deepEqual(project(db, other, false).people, []);
   assert.equal(canViewImage(db, "board", me), true);
-  assert.deepEqual(project(db, mentor, false).people, [
-    { id: me.id, name: me.name, role: "ca" },
-  ]);
+  for (const state of ["active", "accepted"]) {
+    db.entries[0].state = state;
+    assert.equal(canViewImage(db, "photo", mentor), true);
+    const { id, name, role, nick, faculty, major, photo } = me;
+    assert.deepEqual(project(db, mentor, false).people, [
+      { id, name, role, nick, faculty, major, photo },
+    ]);
+  }
+  for (const state of ["rejected", "cancelled", "timeout", "full"]) {
+    db.entries[0].state = state;
+    assert.equal(canViewImage(db, "photo", mentor), false);
+    assert.deepEqual(project(db, mentor, false).people, [
+      { id: me.id, name: me.name, role: "ca" },
+    ]);
+  }
 });

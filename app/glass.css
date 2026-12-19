@@ -87,6 +87,21 @@ dialog:has(.board)::backdrop {
   border: 1px solid var(--glass-edge);
   border-radius: 14px;
 }
+.controls button[data-action="reject"] {
+  color: #ffe3df;
+  border-color: #ffaca580;
+  background: #912f3940;
+}
+.controls button[data-action="reject"]:enabled:hover {
+  background: #912f3999;
+}
+.controls button[data-action="reject"]:disabled {
+  cursor: not-allowed;
+}
+.controls + small {
+  display: block;
+  margin-top: 10px;
+}
 .social-fields label {
   display: block;
   margin-top: 12px;

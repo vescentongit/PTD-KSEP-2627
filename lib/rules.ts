@@ -66,11 +66,18 @@ export function canAccessPortal(
     (profile?.role === "ca" && profile.imported === "ascendant");
 }
 
+export function canViewApplicant(entry: Entry, viewer?: Profile) {
+  return viewer?.role === "vanguard" && entry.mentor === viewer.id &&
+    (entry.state === "active" || entry.state === "accepted");
+}
+
 export function canViewImage(db: Database, id: string, viewer?: Profile, admin = false) {
   const url = "/api/kajasep?image=" + id;
   return db.people.some(p =>
     (p.photo === url || p.board === url) &&
-    (p.role === "vanguard" || p.id === viewer?.id || admin));
+    (p.role === "vanguard" || p.id === viewer?.id || admin ||
+      (p.role === "ca" && p.photo === url &&
+        db.entries.some(e => e.ca === p.id && canViewApplicant(e, viewer)))));
 }
 export function portalIdentity(
   existing: Profile | undefined,
@@ -238,7 +245,10 @@ export function project(db: Database, me: Profile, demo: boolean, admin = me.rol
       ? db.people
       : db.people
           .filter((p) => entries.some((e) => e.ca === p.id))
-          .map(({ id, name, role }) => ({ id, name, role }));
+          .map(({ id, name, role, nick, faculty, major, photo }) =>
+            role === "ca" && entries.some(e => e.ca === id && canViewApplicant(e, me))
+              ? { id, name, role, nick, faculty, major, photo }
+              : { id, name, role });
   return { me, admin, people, entries, cards, open: db.open, demo, ready: true,
     lastAscendantImport: admin ? db.lastAscendantImport : undefined,
     lastImport: admin ? db.lastImport : undefined };

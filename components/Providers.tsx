@@ -114,12 +114,12 @@ export function Providers({ children }: { children: ReactNode }) {
             {
               (
                 {
-                  join: "You can only join one queue at a time. Contact this KaJaSEP within three days.",
+                  join: "You can only join one queue at a time. Contact this KaJaSEP within three days. They can see your name, preferred name, photo, faculty and major while your application is active or accepted.",
                   cancel: "You’ll give up your spot and can choose another KaJaSEP.",
                   accept:
                     "Make sure you’ve completed PDKT and shared your decision in a private message.",
                   reject:
-                    "Tell the applicant privately first. You can only decline one applicant during the program.",
+                    "Tell the applicant privately first. Rejecting this application removes it from your queue and uses your only rejection for the program.",
                   timeout:
                     "Confirm that the applicant hasn’t contacted you within three days of joining. This won’t count as a rejection.",
                   meet: "Confirm that PDKT has taken place. The applicant won’t be able to leave the queue after this.",
@@ -146,7 +146,7 @@ export function Providers({ children }: { children: ReactNode }) {
               className="primary"
               onClick={() => send(ask)}
             >
-              Yes, continue
+              {ask.action === "reject" ? "Yes, reject application" : "Yes, continue"}
             </button>
           </div>
         </Modal>
