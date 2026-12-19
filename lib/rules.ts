@@ -29,9 +29,11 @@ export type Entry = {
   contacted?: number;
   met?: number;
   end?: number;
-  state: "active" | "cancelled" | "accepted" | "rejected" | "timeout" | "full";
+  acceptedAt?: number;
+  state: "active" | "cancelled" | "accepted" | "revoked" | "rejected" | "timeout" | "full";
 };
 export type Database = {
+  sheetVersions?: Record<string, string>;
   lastAscendantImport?: number;
   lastImport?: number;
   people: Profile[];
@@ -56,6 +58,21 @@ export type View = {
 export const deadline = Date.parse("2027-01-20T00:00:00+07:00");
 export const wait = 72 * 3600000;
 export class Invalid extends Error {}
+export function pdktContacts({ lineId, contact }: Profile) {
+  const line = lineId?.trim();
+  const value = contact?.trim();
+  const contacts = line ? [{ label: "LINE ID", value: line }] : [];
+  // Older imports copied the LINE ID into contact when WhatsApp was blank.
+  if (!value || value.toLowerCase() === line?.toLowerCase() || /^(-+|n\/a)$/i.test(value))
+    return contacts;
+  const phone = value.replace(/^(?:wa|whatsapp)\s*:?\s*/i, "");
+  if (/^\+?\d{7,15}$/.test(phone.replace(/[\s().-]/g, ""))) {
+    contacts.push({ label: "WhatsApp", value: phone });
+  } else {
+    contacts.push({ label: line ? "Other contact" : "LINE ID", value });
+  }
+  return contacts;
+}
 export function canAccessPortal(
   configured: Role,
   profile: Profile | undefined,
@@ -178,6 +195,14 @@ export function change(
     return;
   }
   const e = db.entries.find((e) => e.id === id);
+  if (action === "revoke") {
+    ensure(e?.state === "accepted", "This match is no longer active. Please refresh.");
+    ensure(role === "vanguard" && e.mentor === user.id);
+    e.acceptedAt ??= e.end;
+    e.state = "revoked";
+    e.end = now;
+    return;
+  }
   ensure(e?.state === "active", "The queue has changed. Please reload the page.");
   if (action === "cancel") {
     ensure(role === "ca" && e.ca === user.id && !e.met);
@@ -212,6 +237,7 @@ export function change(
     } else {
       ensure(action === "accept" && s.remaining > 0);
       e.state = "accepted";
+      e.acceptedAt = now;
       if (s.remaining === 1)
         for (const other of db.entries)
           if (other.mentor === user.id && other.state === "active") {

@@ -32,6 +32,7 @@ const columns = {
 };
 type Field = keyof typeof columns;
 export type Preview = {
+  status: "new" | "updated" | "unchanged";
   number?: string;
   convertsAscendant?: boolean;
   action: "import" | "update";
@@ -43,6 +44,7 @@ export type Preview = {
   issue: string;
 };
 export type Candidate = {
+  version: string;
   preview: Preview;
   previous?: Profile;
   profile?: Profile;
@@ -160,12 +162,36 @@ export function parseSheet(
     if (!cells.some((c) => c.trim())) return;
     const get = (key: Field) => cells[index.get(key) ?? -1]?.trim() ?? "";
     const email = get("email").toLowerCase();
+    if (email && latest.get(email)?.row !== i + 2) return;
     const id = db.accounts[email];
     const previous = people.get(id);
+    const lastVersion = db.sheetVersions?.[id];
+    // Use mapped column names, so reordering rows or columns doesn't mark an edit.
+    const version = createHash("sha256")
+      .update(
+        JSON.stringify([
+          ascendant,
+          [...index.keys()]
+            .sort()
+            .map((k) => [k, k === "email" ? email : get(k)]),
+        ]),
+      )
+      .digest("hex");
     const key = createHash("sha256")
-      .update(JSON.stringify([ascendant, headers, i, cells, id, previous]))
+      .update(
+        JSON.stringify([
+          ascendant,
+          headers,
+          i,
+          cells,
+          id,
+          previous,
+          lastVersion,
+        ]),
+      )
       .digest("hex");
     const preview: Preview = {
+      status: !id ? "new" : lastVersion === version ? "unchanged" : "updated",
       number: ascendant ? get("number").toUpperCase() : undefined,
       convertsAscendant: !ascendant && previous?.role === "ca",
       action: id ? "update" : "import",
@@ -176,7 +202,7 @@ export function parseSheet(
       slots: get("slots"),
       issue: "",
     };
-    const candidate: Candidate = { preview, previous };
+    const candidate: Candidate = { preview, previous, version };
     results.push(candidate);
     function field(k: Field, max: number, required = false) {
       const value = get(k);
@@ -188,11 +214,6 @@ export function parseSheet(
       ensure(
         /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254,
         "Invalid email.",
-      );
-      const newest = latest.get(email)!;
-      ensure(
-        newest.row === preview.row,
-        "Older response. See row #" + newest.row + ".",
       );
       if (reservedEmails) {
         ensure(
@@ -271,9 +292,31 @@ export function parseSheet(
     } catch (e) {
       if (!(e instanceof Invalid)) throw e;
       preview.issue = e.message;
+    } finally {
+      // Older imports have no saved response fingerprint or Drive file IDs.
+      if (!lastVersion && previous && candidate.profile) {
+        const profile = candidate.profile;
+        const same = (Object.keys(profile) as (keyof Profile)[]).every(
+          (k) =>
+            k === "photo" ||
+            k === "board" ||
+            (profile[k] ?? "") === (previous[k] ?? ""),
+        );
+        if (
+          same &&
+          (!candidate.photo || previous.photo) &&
+          (!candidate.board || previous.board)
+        )
+          preview.status = "unchanged";
+      }
     }
   });
   return results;
+}
+
+function recordVersion(db: Database, id: string, row: Candidate) {
+  db.sheetVersions ??= {};
+  db.sheetVersions[id] = row.version;
 }
 
 function checkNumber(db: Database, number: string, id?: string) {
@@ -303,6 +346,7 @@ export function saveAscendant(db: Database, row: Candidate, update: boolean) {
     ensure(!id && !previous, stale);
     db.accounts[email] = profile.id;
     db.people.push(profile);
+    recordVersion(db, profile.id, row);
     return;
   }
   const index = db.people.findIndex((p) => p.id === id);
@@ -314,6 +358,7 @@ export function saveAscendant(db: Database, row: Candidate, update: boolean) {
     stale,
   );
   db.people[index] = profile;
+  recordVersion(db, profile.id, row);
 }
 
 export function saveVanguard(db: Database, row: Candidate, update: boolean) {
@@ -329,6 +374,7 @@ export function saveVanguard(db: Database, row: Candidate, update: boolean) {
     ensure(!id && !previous, stale);
     db.accounts[email] = profile.id;
     db.people.push(profile);
+    recordVersion(db, profile.id, row);
     return;
   }
   const index = db.people.findIndex((person) => person.id === id);
@@ -343,4 +389,5 @@ export function saveVanguard(db: Database, row: Candidate, update: boolean) {
   );
   checkSlots(db, db.people[index], profile.slots!);
   db.people[index] = profile;
+  recordVersion(db, profile.id, row);
 }

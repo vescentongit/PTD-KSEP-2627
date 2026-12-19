@@ -37,7 +37,8 @@ export function ProfileForm({
           {input("Preferred name", "nick", 40)}
           {input("Faculty", "faculty", 60, false)}
           {input("Major", "major")}
-          {input("PDKT contact (LINE or WhatsApp)", "contact", 100)}
+          {input("PDKT contact (WhatsApp or private LINE ID)", "contact", 100, false)}
+          <small>Leave blank to use your public LINE ID for PDKT.</small>
           <fieldset className="social-fields">
             <legend>Social profiles (optional)</legend>
             <small>Visible to everyone who logs in, even before joining your queue.</small>

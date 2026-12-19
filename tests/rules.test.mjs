@@ -4,11 +4,21 @@ import {
   change,
   stats,
   project,
+  pdktContacts,
   deadline,
   wait,
   Invalid,
 } from "../lib/rules.ts";
 const start = Date.parse("2027-01-01T00:00:00+07:00");
+test("PDKT shows LINE and optional WhatsApp without duplicating a LINE fallback", () => {
+  const line = { label: "LINE ID", value: "test.line" };
+  const whatsapp = { label: "WhatsApp", value: "0812-0000-0000" };
+  assert.deepEqual(pdktContacts({lineId: line.value, contact: whatsapp.value}), [line, whatsapp]);
+  assert.deepEqual(pdktContacts({contact: whatsapp.value}), [whatsapp]);
+  for (const contact of [line.value, "", undefined, "-"]) {
+    assert.deepEqual(pdktContacts({lineId: line.value, contact}), [line]);
+  }
+});
 const v = {
   id: "v",
   role: "vanguard",
@@ -83,6 +93,38 @@ test("final acceptance releases others and blocks repeat applications", () => {
   assert.equal(db.entries[1].state, "full");
   assert.throws(() => act(a, "join", "w"), Invalid);
   act(b, "join", "w");
+});
+test("only the matching Vanguard can cancel acceptance, releasing both participants", () => {
+  const { act, db } = setup();
+  const id = act(a, "join", "v");
+  assert.throws(() => act(v, "revoke", id), Invalid);
+  act(v, "meet", id);
+  act(v, "accept", id, 100);
+  assert.throws(() => act(w, "revoke", id), Invalid);
+  assert.throws(() => act(admin, "revoke", id), Invalid);
+  assert.throws(() => act(a, "revoke", id), Invalid);
+  act(v, "revoke", id, 200);
+  assert.equal(db.entries[0].state, "revoked");
+  assert.equal(db.entries[0].acceptedAt, start + 100);
+  assert.equal(db.entries[0].end, start + 200);
+  assert.equal(stats(db, v).remaining, 1);
+  assert.equal(stats(db, v).rejected, false);
+  assert.equal(project(db, a, false).cards[0].contact, undefined);
+  assert.throws(() => act(v, "revoke", id), Invalid);
+  act(a, "join", "w", 300);
+  act(b, "join", "v", 300);
+});
+test("cancelling one match preserves the other match and a previous rejection", () => {
+  const { act, db } = setup();
+  for (const p of [a, b, c]) {
+    const id = act(p, "join", "w");
+    act(w, "meet", id);
+    act(w, p === a ? "reject" : "accept", id);
+  }
+  act(w, "revoke", db.entries[1].id);
+  assert.equal(stats(db, w).remaining, 1);
+  assert.equal(stats(db, w).rejected, true);
+  assert.equal(db.entries[2].state, "accepted");
 });
 test("only owner can decide, only applicants see contact, applicant number stays private", () => {
   const { act, db } = setup(),

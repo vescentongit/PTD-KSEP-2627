@@ -87,12 +87,12 @@ dialog:has(.board)::backdrop {
   border: 1px solid var(--glass-edge);
   border-radius: 14px;
 }
-.controls button[data-action="reject"] {
+.controls button:is([data-action="reject"], [data-action="revoke"]) {
   color: #ffe3df;
   border-color: #ffaca580;
   background: #912f3940;
 }
-.controls button[data-action="reject"]:enabled:hover {
+.controls button:is([data-action="reject"], [data-action="revoke"]):enabled:hover {
   background: #912f3999;
 }
 .controls button[data-action="reject"]:disabled {

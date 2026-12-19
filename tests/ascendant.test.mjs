@@ -76,10 +76,12 @@ test("updates require explicit selection, preserve applications and use latest r
   newer[0] = "45301";
   newer[2] = "New name";
   const [update, old] = preview(db, newer, row);
-  assert.match(old.preview.issue, /Older/);
+  assert.equal(old, undefined);
+  assert.equal(update.preview.status, "updated");
   assert.equal(update.preview.action, "update");
   assert.throws(() => saveAscendant(db, update, false));
   saveAscendant(db, update, true);
+  assert.equal(preview(db, newer)[0].preview.status, "unchanged");
   assert.equal(db.people[0].id, id);
   assert.equal(db.people[0].name, newer[2]);
   assert.equal(db.entries[0].ca, id);

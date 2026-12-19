@@ -517,6 +517,14 @@ textarea {
   background: linear-gradient(145deg, var(--royal-blue), var(--night));
   object-fit: cover;
 }
+.pdkt-contacts {
+  margin-block: 12px;
+  line-height: 1.65;
+  user-select: text;
+}
+.pdkt-contacts > strong {
+  color: var(--gold);
+}
 .ascendant-photo {
   object-fit: cover;
   border-radius: 50%;

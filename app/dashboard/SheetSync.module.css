@@ -5,6 +5,18 @@
   justify-items: start;
   overflow-wrap: anywhere;
 }
+.selection {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.selection button {
+  font-size: 13px;
+  padding: 8px 12px;
+}
+.selection button:disabled {
+  cursor: not-allowed;
+}
 .rows {
   width: 100%;
   max-height: 22rem;

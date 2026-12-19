@@ -1,7 +1,7 @@
 "use client";
 import { ArrowRight, UserRound } from "lucide-react";
 import { useState } from "react";
-import { canViewApplicant, deadline, wait, type Entry, type Profile } from "@/lib/rules";
+import { canViewApplicant, deadline, pdktContacts, wait, type Entry, type Profile } from "@/lib/rules";
 import { Modal } from "@/components/Modal";
 import { ProfilePicture } from "../kajasep/ProfilePicture";
 import { usePortal } from "@/components/portal";
@@ -17,6 +17,7 @@ const dates = (n: number) =>
   }) + " WIB";
 const labels = {
   accepted: "Accepted",
+  revoked: "Acceptance cancelled by KaJaSEP",
   rejected: "Rejected",
   cancelled: "Cancelled",
   timeout: "No contact",
@@ -97,10 +98,13 @@ export default function Dashboard() {
         <small>
           Applied on {dates(e.created)} {e.met && " · PDKT " + dates(e.met)}
         </small>
-        {ca && (ongoing || e.state === "accepted") && (
-          <p>
-            Contact {m?.nick} · <b>{m?.contact}</b>
-          </p>
+        {ca && m && (ongoing || e.state === "accepted") && (
+          <div className="pdkt-contacts">
+            <strong>Contact {m.nick || m.name}</strong>
+            {pdktContacts(m).map(({label, value}) => (
+              <div key={label}>{label} · <b>{value}</b></div>
+            ))}
+          </div>
         )}
         {ongoing && (!e.contacted || e.met) && (
           <p>
@@ -111,11 +115,18 @@ export default function Dashboard() {
         {ca && e.state === "accepted" && (
           <p>Schedule your Lamaran with your KaJaSEP for 15–19 January 2027.</p>
         )}
+        {e.state === "revoked" && e.end && (
+          <p>
+            {e.acceptedAt && <>Accepted on {dates(e.acceptedAt)} · </>}
+            Cancelled on {dates(e.end)}
+          </p>
+        )}
         {ca && ongoing && !e.met && act("cancel", e.id, m?.name || "")}
         {canViewApplicant(e, me) && (
           <>
             <div className="controls">
               {applicant?.role === "ca" && <ApplicantProfile person={applicant} />}
+              {e.state === "accepted" && act("revoke", e.id, name)}
               {ongoing && (
                 <>
                   {!e.contacted && act("contact", e.id, name)}
@@ -177,16 +188,24 @@ export default function Dashboard() {
               Vanguard · {people.length - cards.length} Ca-KSEP ·{" "}
               Matches: {entries.filter((e) => e.state === "accepted").length}
             </p>
-            <details>
-              <summary>
-                Participant list <ArrowRight />
-              </summary>
-              {people.map((p) => (
-                <p key={p.id}>
-                  {p.name}, {p.number || "Vanguard"}, {p.faculty}, {p.major}
-                </p>
-              ))}
-            </details>
+            <h3>Participant list</h3>
+            {(["vanguard", "ca"] as const).map(role => {
+              const participants = people.filter(p => p.role === role);
+              return (
+                <details key={role}>
+                  <summary>
+                    {role === "vanguard" ? "Vanguard" : "Ascendant"} ({participants.length})
+                    <ArrowRight />
+                  </summary>
+                  {!participants.length && <p>No participants yet.</p>}
+                  {participants.map((p, index) => (
+                    <p key={p.id}>
+                      {index + 1}. {[p.name, p.number, p.faculty, p.major].filter(Boolean).join(" · ")}
+                    </p>
+                  ))}
+                </details>
+              );
+            })}
           </>
         )}
       </section>

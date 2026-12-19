@@ -110,14 +110,44 @@ test("only the newest response is eligible even if the sheet is sorted", () => {
   assert.equal(a.board, "board");
   assert.equal(a.profile.slots, 2);
   assert.equal(a.profile.tags.length, 114);
-  assert.match(b.preview.issue, /Older/);
-  const [old, invalid] = parseSheet(
+  assert.equal(b, undefined);
+  const [invalid, extra] = parseSheet(
     [headers, row, [row[0].toLowerCase(), ""]],
     db,
   );
-  assert.match(old.preview.issue, /Older/);
+  assert.equal(extra, undefined);
+  assert.equal(invalid.preview.row, 3);
   assert.ok(invalid.preview.issue);
   assert.equal(invalid.profile, undefined);
+});
+test("preview groups normalized emails and tracks sheet edits independently of website edits", () => {
+  const db = { accounts: {}, people: [], entries: [] };
+  const preview = (...rows) => parseSheet([headers, ...rows], db);
+  const [first] = preview(row);
+  assert.equal(first.preview.status, "new");
+  saveVanguard(db, first, false);
+  db.people[0].name = "Edited on website";
+  assert.equal(preview(row)[0].preview.status, "unchanged");
+  const changed = [...row];
+  changed[0] = " nara@example.org ";
+  changed[7] = "https://drive.google.com/open?id=photo2";
+  const rows = preview(row, changed, [
+    "different@example.org",
+    ...row.slice(1),
+  ]);
+  assert.deepEqual(
+    rows.map((r) => r.preview.status),
+    ["updated", "new"],
+  );
+  saveVanguard(db, rows[0], true);
+  assert.equal(preview(changed)[0].preview.status, "unchanged");
+  delete db.sheetVersions;
+  assert.equal(preview(changed)[0].preview.status, "updated");
+  db.people[0].photo = "/api/kajasep?image=photo2";
+  db.people[0].board = "/api/kajasep?image=board";
+  assert.equal(preview(changed)[0].preview.status, "unchanged");
+  changed[1] = "Another name";
+  assert.equal(preview(changed)[0].preview.status, "updated");
 });
 test("only date serials replace formatted cells", () => {
   const data = responseValues([

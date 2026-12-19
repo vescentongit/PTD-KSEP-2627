@@ -29,7 +29,18 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const ready = rows.filter((r) => !r.issue);
-  const fresh = ready.filter((r) => r.action === "import").map((r) => r.key);
+  const presets = [
+    { label: "Select new", items: ready.filter((r) => r.status === "new") },
+    {
+      label: "Select updated",
+      items: ready.filter((r) => r.status === "updated"),
+    },
+    {
+      label: "Select new & updated",
+      items: ready.filter((r) => r.status !== "unchanged"),
+    },
+    { label: "Select all", items: ready },
+  ];
   const updates = ready
     .filter((r) => r.action === "update" && selected.includes(r.key))
     .map((r) => r.key);
@@ -46,7 +57,7 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
         setRows(rows);
         setMessage(
           rows.length
-            ? "Review each email. Only the latest response per email is eligible."
+            ? "Showing the latest response for each email. Check your selection before syncing."
             : "No responses yet.",
         );
       } else {
@@ -107,8 +118,8 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
       <p>
         {ascendant &&
           "Importing grants portal access. Check each email and Ca-KSEP number first. "}
-        Existing profiles are skipped by default. Select Update to replace
-        profile details and images with the latest response.
+        Syncing an existing profile replaces website edits with the latest
+        response.
       </p>
       {data.demo ? (
         <p>Google Sheets is unavailable in demo mode.</p>
@@ -124,21 +135,29 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
       <div role="status">{message}</div>
       {rows.length > 0 && (
         <>
-          {fresh.length > 0 && (
-            <label>
-              <input
-                type="checkbox"
-                disabled={pending}
-                checked={fresh.every((key) => selected.includes(key))}
-                onChange={(e) =>
-                  select(e.target.checked ? [...fresh, ...updates] : updates)
-                }
-              />
-              Select all new profiles ({fresh.length})
-            </label>
+          {ready.length > 0 && (
+            <div className={styles.selection}>
+              {presets.map(({ label, items }) => (
+                <button
+                  key={label}
+                  className="outline"
+                  disabled={pending || !items.length}
+                  onClick={() => select(items.map((item) => item.key))}
+                >
+                  {label} ({items.length})
+                </button>
+              ))}
+              <button
+                className="text"
+                disabled={pending || !selected.length}
+                onClick={() => select([])}
+              >
+                Clear selection
+              </button>
+            </div>
           )}
           <div className={styles.rows}>
-            {rows.map((row) => (
+            {rows.map((row, index) => (
               <label key={row.key}>
                 <input
                   type="checkbox"
@@ -154,7 +173,7 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
                 />
                 <span>
                   <strong>
-                    #{row.row} · {row.name || "Unnamed"}
+                    #{index + 1} · {row.name || "Unnamed"}
                   </strong>
                   <br />
                   {row.email}
@@ -164,9 +183,11 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
                       <>
                         {row.convertsAscendant
                           ? "Change Ascendant to Vanguard"
-                          : row.action === "import"
-                            ? "Import"
-                            : "Update existing profile"}
+                          : {
+                              new: "New",
+                              updated: "Updated",
+                              unchanged: "Unchanged",
+                            }[row.status]}
                         {" · "}
                         {ascendant
                           ? "Ca-KSEP " + row.number

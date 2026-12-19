@@ -17,6 +17,7 @@ export const actions: Record<string, string> = {
   contact: "Confirm contact",
   meet: "Mark PDKT as complete",
   accept: "Accept",
+  revoke: "Cancel acceptance",
   reject: "Reject",
   timeout: "Close for no contact",
   toggle: "Change registration status",

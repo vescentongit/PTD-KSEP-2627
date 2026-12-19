@@ -182,7 +182,7 @@ async function handle(req: NextRequest) {
               major,
               slots,
               nick: field("nick", 40, true),
-              contact: field("contact", 100, true),
+              contact: field("contact", 100),
               lineId: field("lineId", 64),
               instagram: socialProfile("instagram", field("instagram", 500)),
               linkedin: socialProfile("linkedin", field("linkedin", 500)),
@@ -193,6 +193,7 @@ async function handle(req: NextRequest) {
               preference: field("preference", 1000),
               bio: field("bio", 1500, true),
             };
+            ensure(me.contact || me.lineId, "Enter a LINE ID or WhatsApp number for PDKT.");
             ensure(me.board, "Upload your moodboard first.");
           }
           db.accounts[email] = id;
