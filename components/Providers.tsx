@@ -90,7 +90,7 @@ export function Providers({ children }: { children: ReactNode }) {
               disabled={busy}
               onClick={() => account("google")}
             >
-              Log in with your registrated Google account
+              Log in with your registered Google account
             </button>
           ) : (
             <p>
