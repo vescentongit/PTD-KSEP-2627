@@ -8,7 +8,7 @@ export type Profile = {
   number?: string;
   nick?: string;
   tags?: string;
-  imported?: "sheets";
+  imported?: "sheets" | "ascendant";
   mbti?: string;
   traits?: string;
   preference?: string;
@@ -32,6 +32,7 @@ export type Entry = {
   state: "active" | "cancelled" | "accepted" | "rejected" | "timeout" | "full";
 };
 export type Database = {
+  lastAscendantImport?: number;
   lastImport?: number;
   people: Profile[];
   entries: Entry[];
@@ -39,6 +40,7 @@ export type Database = {
   accounts: Record<string, string>;
 };
 export type View = {
+  lastAscendantImport?: number;
   pendingImport?: boolean;
   admin: boolean;
   loginOrigin?: string;
@@ -54,6 +56,22 @@ export type View = {
 export const deadline = Date.parse("2027-01-20T00:00:00+07:00");
 export const wait = 72 * 3600000;
 export class Invalid extends Error {}
+export function canAccessPortal(
+  configured: Role,
+  profile: Profile | undefined,
+  onVanguardSheet: boolean,
+) {
+  return configured !== "ca" || onVanguardSheet ||
+    (profile?.role === "vanguard" && profile.imported === "sheets") ||
+    (profile?.role === "ca" && profile.imported === "ascendant");
+}
+
+export function canViewImage(db: Database, id: string, viewer?: Profile, admin = false) {
+  const url = "/api/kajasep?image=" + id;
+  return db.people.some(p =>
+    (p.photo === url || p.board === url) &&
+    (p.role === "vanguard" || p.id === viewer?.id || admin));
+}
 export function portalIdentity(
   existing: Profile | undefined,
   configured: Role,
@@ -222,5 +240,6 @@ export function project(db: Database, me: Profile, demo: boolean, admin = me.rol
           .filter((p) => entries.some((e) => e.ca === p.id))
           .map(({ id, name, role }) => ({ id, name, role }));
   return { me, admin, people, entries, cards, open: db.open, demo, ready: true,
+    lastAscendantImport: admin ? db.lastAscendantImport : undefined,
     lastImport: admin ? db.lastImport : undefined };
 }

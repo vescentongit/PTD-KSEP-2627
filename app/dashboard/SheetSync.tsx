@@ -1,10 +1,16 @@
 import { useState } from "react";
 import { usePortal } from "@/components/portal";
 import type { Preview } from "@/lib/sheet";
+import type { Cohort } from "@/lib/sync-sheet";
 import styles from "./SheetSync.module.css";
 
-async function request(keys?: string[], updates: string[] = []) {
+async function request(
+  cohort: Cohort,
+  keys?: string[],
+  updates: string[] = [],
+) {
   const form = new FormData();
+  form.set("cohort", cohort);
   form.set("action", keys ? "sheet-import" : "sheet-preview");
   keys?.forEach((key) => form.append("key", key));
   updates.forEach((key) => form.append("update", key));
@@ -14,8 +20,10 @@ async function request(keys?: string[], updates: string[] = []) {
   return result;
 }
 
-export function SheetSync() {
+export function SheetSync({ cohort }: { cohort: Cohort }) {
   const { data, sync } = usePortal();
+  const ascendant = cohort === "ascendant";
+  const lastSync = ascendant ? data.lastAscendantImport : data.lastImport;
   const [rows, setRows] = useState<Preview[]>([]);
   const [selected, select] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
@@ -34,7 +42,7 @@ export function SheetSync() {
       if (!importing) {
         setRows([]);
         select([]);
-        const { rows }: { rows: Preview[] } = await request();
+        const { rows }: { rows: Preview[] } = await request(cohort);
         setRows(rows);
         setMessage(
           rows.length
@@ -48,6 +56,7 @@ export function SheetSync() {
           const batch = selected.slice(i, i + 4);
           const { results }: { results: Pick<Preview, "key" | "issue">[] } =
             await request(
+              cohort,
               batch,
               batch.filter((key) => updates.includes(key)),
             );
@@ -85,17 +94,19 @@ export function SheetSync() {
   }
   return (
     <section className={"panel " + styles.sync}>
-      <h3>Vanguard · Google Sheets</h3>
+      <h3>{ascendant ? "Ascendant" : "Vanguard"} · Google Sheets</h3>
       <small>
-        {data.lastImport
+        {lastSync
           ? "Last sync · " +
-            new Date(data.lastImport).toLocaleString("en-GB", {
+            new Date(lastSync).toLocaleString("en-GB", {
               timeZone: "Asia/Jakarta",
             }) +
             " WIB"
           : "No profiles imported yet."}
       </small>
       <p>
+        {ascendant &&
+          "Importing grants portal access. Check each email and Ca-KSEP number first. "}
         Existing profiles are skipped by default. Select Update to replace
         profile details and images with the latest response.
       </p>
@@ -107,7 +118,7 @@ export function SheetSync() {
           disabled={pending}
           onClick={() => run(false)}
         >
-          Preview from Google Sheets
+          Preview {ascendant ? "Ascendant" : "Vanguard"} responses
         </button>
       )}
       <div role="status">{message}</div>
@@ -157,8 +168,10 @@ export function SheetSync() {
                             ? "Import"
                             : "Update existing profile"}
                         {" · "}
-                        {row.slots}
-                        {row.slots === "1" ? " slot" : " slots"}
+                        {ascendant
+                          ? "Ca-KSEP " + row.number
+                          : row.slots +
+                            (row.slots === "1" ? " slot" : " slots")}
                       </>
                     )}
                   </small>

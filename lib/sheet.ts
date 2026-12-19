@@ -9,6 +9,7 @@ import {
 } from "./rules.ts";
 
 const columns = {
+  number: /^(no\.?|nomor)[\s-]*ca[\s-]*ksep\b/,
   timestamp: /^(timestamp|stempel waktu|cap waktu)$/,
   email: /^(email address|alamat email|email)$/,
   name: /^nama lengkap/,
@@ -31,6 +32,7 @@ const columns = {
 };
 type Field = keyof typeof columns;
 export type Preview = {
+  number?: string;
   convertsAscendant?: boolean;
   action: "import" | "update";
   key: string;
@@ -102,7 +104,12 @@ function canConvert(db: Database, previous: Profile) {
   );
 }
 
-export function parseSheet([headers, ...rows]: string[][], db: Database) {
+export function parseSheet(
+  [headers, ...rows]: string[][],
+  db: Database,
+  reservedEmails?: ReadonlySet<string>,
+) {
+  const ascendant = reservedEmails !== undefined;
   ensure(headers?.length, "The response tab is empty.");
   const index = new Map<Field, number>();
   for (const key of Object.keys(columns) as Field[]) {
@@ -113,17 +120,20 @@ export function parseSheet([headers, ...rows]: string[][], db: Database) {
       }
     });
   }
-  for (const key of [
-    "email",
-    "name",
-    "nick",
-    "major",
-    "bio",
-    "slots",
-    "consent",
-    "photo",
-    "board",
-  ] as const)
+  const required: Field[] = ascendant
+    ? ["email", "name", "faculty", "number"]
+    : [
+        "email",
+        "name",
+        "nick",
+        "major",
+        "bio",
+        "slots",
+        "consent",
+        "photo",
+        "board",
+      ];
+  for (const key of required)
     ensure(
       index.has(key),
       "Missing column for " + (key === "board" ? "moodboard" : key) + ".",
@@ -138,6 +148,13 @@ export function parseSheet([headers, ...rows]: string[][], db: Database) {
       latest.set(email, { row: i + 2, time });
   });
   const people = new Map(db.people?.map((p) => [p.id, p]));
+  const numbers = new Map<string, number>();
+  if (ascendant) {
+    for (const { row } of latest.values()) {
+      const number = rows[row - 2][index.get("number")!]?.trim().toUpperCase();
+      if (number) numbers.set(number, (numbers.get(number) ?? 0) + 1);
+    }
+  }
   const results: Candidate[] = [];
   rows.forEach((cells, i) => {
     if (!cells.some((c) => c.trim())) return;
@@ -146,10 +163,11 @@ export function parseSheet([headers, ...rows]: string[][], db: Database) {
     const id = db.accounts[email];
     const previous = people.get(id);
     const key = createHash("sha256")
-      .update(JSON.stringify([headers, i, cells, id, previous]))
+      .update(JSON.stringify([ascendant, headers, i, cells, id, previous]))
       .digest("hex");
     const preview: Preview = {
-      convertsAscendant: previous?.role === "ca",
+      number: ascendant ? get("number").toUpperCase() : undefined,
+      convertsAscendant: !ascendant && previous?.role === "ca",
       action: id ? "update" : "import",
       key,
       row: i + 2,
@@ -176,6 +194,32 @@ export function parseSheet([headers, ...rows]: string[][], db: Database) {
         newest.row === preview.row,
         "Older response. See row #" + newest.row + ".",
       );
+      if (reservedEmails) {
+        ensure(
+          !reservedEmails.has(email) && (!id || previous?.role === "ca"),
+          "This email belongs to an admin or Vanguard.",
+        );
+        const number = field("number", 30, true).toUpperCase();
+        ensure(
+          numbers.get(number) === 1,
+          "Duplicate Ca-KSEP number in Sheets.",
+        );
+        checkNumber(db, number, id);
+        if (get("photo"))
+          candidate.photo = fileId(get("photo"), "profile picture");
+        candidate.profile = {
+          id: id ?? crypto.randomUUID(),
+          role: "ca",
+          imported: "ascendant",
+          name: field("name", 80, true),
+          nick: field("nick", 40),
+          faculty: field("faculty", 60, true),
+          major: field("major", 80),
+          number,
+          photo: previous?.photo,
+        };
+        return;
+      }
       ensure(
         !id ||
           previous?.role === "vanguard" ||
@@ -230,6 +274,46 @@ export function parseSheet([headers, ...rows]: string[][], db: Database) {
     }
   });
   return results;
+}
+
+function checkNumber(db: Database, number: string, id?: string) {
+  ensure(
+    !db.people.some(
+      (p) => p.id !== id && p.number?.trim().toUpperCase() === number,
+    ),
+    "Ca-KSEP number is already assigned to another account.",
+  );
+}
+
+export function saveAscendant(db: Database, row: Candidate, update: boolean) {
+  const {
+    profile,
+    previous,
+    preview: { email },
+  } = row;
+  ensure(
+    profile?.role === "ca" &&
+      profile.imported === "ascendant" &&
+      profile.number,
+  );
+  const id = db.accounts[email];
+  const stale = "Profile changed. Preview again.";
+  checkNumber(db, profile.number, id);
+  if (!update) {
+    ensure(!id && !previous, stale);
+    db.accounts[email] = profile.id;
+    db.people.push(profile);
+    return;
+  }
+  const index = db.people.findIndex((p) => p.id === id);
+  ensure(
+    previous?.role === "ca" &&
+      id === profile.id &&
+      index >= 0 &&
+      JSON.stringify(db.people[index]) === JSON.stringify(previous),
+    stale,
+  );
+  db.people[index] = profile;
 }
 
 export function saveVanguard(db: Database, row: Candidate, update: boolean) {

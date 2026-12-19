@@ -83,7 +83,9 @@ export function ProfileForm({
         <>
           {input("Faculty", "faculty", 60)}
           {input("Major (optional)", "major", 80, false)}
-          {input("Ca-KSEP number", "number", 30)}
+          {p.imported === "ascendant" ? (
+            <p>Ca-KSEP number · {p.number}</p>
+          ) : input("Ca-KSEP number", "number", 30)}
           <small>Only your name appears on the KaJaSEP applicant list.</small>
         </>
       )}

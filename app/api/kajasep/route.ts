@@ -3,6 +3,8 @@ import { auth, ready, demo, authOrigin } from "@/lib/auth";
 import { access, picture } from "@/lib/storage";
 import {
   change,
+  canAccessPortal,
+  canViewImage,
   ensure,
   Invalid,
   project,
@@ -61,18 +63,6 @@ async function handle(req: NextRequest) {
     ready, demo,
     loginOrigin: ready ? authOrigin : undefined,
   }, write ? 401 : 200);
-  const img = req.nextUrl.searchParams.get("image");
-  if (!write && img) {
-    const b = await picture(img);
-    return b
-      ? new Response(b, {
-          headers: {
-            "Content-Type": "image/webp",
-            "Cache-Control": "private, max-age=3600",
-          },
-        })
-      : new Response(null, { status: 404 });
-  }
   const configuredRole: Role =
     email ===
     (demo
@@ -88,19 +78,42 @@ async function handle(req: NextRequest) {
   const admin = configuredRole === "admin";
   if (action === "sheet-preview" || action === "sheet-import") {
     ensure(!demo && admin);
+    const cohort = field("cohort") || "vanguard";
+    ensure(cohort === "ascendant" || cohort === "vanguard");
     return json(
       await syncSheet(
         action === "sheet-import" ? form.getAll("key").map(String) : undefined,
         form.getAll("update").map(String),
+        cohort,
       ),
     );
   }
-  const storedVanguard = !demo && configuredRole !== "vanguard" &&
-    await access(false, db => db.people.some(
-      p => p.id === db.accounts[email] && p.role === "vanguard" && (admin || p.imported === "sheets"),
-    ));
+  const img = !write && req.nextUrl.searchParams.get("image");
+  const { storedVanguard, approved, visible } = await access(false, db => {
+    const viewer = db.people.find(p => p.id === db.accounts[email]);
+    return {
+      storedVanguard: viewer?.role === "vanguard" && (admin || viewer.imported === "sheets"),
+      approved: demo || canAccessPortal(configuredRole, viewer, false),
+      visible: !img || canViewImage(db, img, viewer, admin),
+    };
+  });
   const listed = !demo && configuredRole === "ca" && !storedVanguard &&
-    await isOnVanguardSheet(email);
+    (!img || !approved) && await isOnVanguardSheet(email);
+  if (!approved && !listed) return json({
+    denied: true, ready, demo, loginOrigin: authOrigin,
+    error: "This Google account is not on the approved list. Ask the organizers to import your response or try another account.",
+  }, 403);
+  if (img) {
+    const b = visible && await picture(img);
+    return b
+      ? new Response(b, {
+          headers: {
+            "Content-Type": "image/webp",
+            "Cache-Control": "private, no-store",
+          },
+        })
+      : new Response(null, { status: 404 });
+  }
   const images = new Map<string, Buffer>();
   const uploads: Partial<Profile> = {};
   if (action === "save" && (configuredRole === "vanguard" || storedVanguard))
@@ -132,6 +145,7 @@ async function handle(req: NextRequest) {
       (db) => {
         const id = db.accounts[email] ?? crypto.randomUUID();
         const existing = db.people.find((p) => p.id === id);
+        ensure(demo || canAccessPortal(configuredRole, existing, listed));
         const identity = portalIdentity(existing, configuredRole, listed, id, session?.user.name ?? "");
         let me = identity.me;
         const role = me.role;
@@ -144,12 +158,13 @@ async function handle(req: NextRequest) {
           const name = field("name", 80, true),
             major = field("major", 80, role === "vanguard");
           if (role === "ca") {
-            const number = field("number", 30, true).toUpperCase();
+            const number = me.imported === "ascendant" ? me.number! : field("number", 30, true).toUpperCase();
             ensure(
               !db.people.some((p) => p.id !== id && p.number === number),
               "This Ca-KSEP number is already in use.",
             );
             me = {
+              ...me,
               id,
               name,
               major,

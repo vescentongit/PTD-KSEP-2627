@@ -517,6 +517,11 @@ textarea {
   background: linear-gradient(145deg, var(--royal-blue), var(--night));
   object-fit: cover;
 }
+.ascendant-photo {
+  object-fit: cover;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+}
 .card .profile-picture {
   width: 32%;
   height: 154px;

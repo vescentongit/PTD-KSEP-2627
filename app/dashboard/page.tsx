@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { deadline, wait, type Entry } from "@/lib/rules";
 import { usePortal } from "@/components/portal";
 import { SheetSync } from "./SheetSync";
+import Image from "next/image";
 const dates = (n: number) =>
   new Date(n).toLocaleString("en-GB", {
     timeZone: "Asia/Jakarta",
@@ -84,6 +85,9 @@ export default function Dashboard() {
   return (
     <>
       <section className="panel overview">
+        {ca && me.photo && (
+          <Image className="ascendant-photo" src={me.photo} alt="Your profile picture" width={96} height={96} unoptimized />
+        )}
         <h2>{admin ? "Admin dashboard" : me.name}</h2>
         {data.pendingImport && (
           <p>Your email matches the Vanguard list. Your profile will appear in the catalog after the admin imports it. Refresh this page after the import.</p>
@@ -135,7 +139,12 @@ export default function Dashboard() {
           </>
         )}
       </section>
-      {admin && <SheetSync />}
+      {admin && (
+        <>
+          <SheetSync cohort="vanguard" />
+          <SheetSync cohort="ascendant" />
+        </>
+      )}
       {admin && mentor && (
         <>
           <h3 className="sectionTitle">My DeJaSEP applicants</h3>

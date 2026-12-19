@@ -9,7 +9,7 @@ Tanpa DATABASE_URL dan GOOGLE_CLIENT_ID, server development menampilkan dua akun
 1. Salin .env.example ke .env.local. Gunakan database PostgreSQL khusus aplikasi (misalnya Neon) untuk DATABASE_URL. Gunakan koneksi TLS di lingkungan produksi.
 2. Tetapkan BETTER_AUTH_URL ke origin aplikasi. Buat BETTER_AUTH_SECRET dengan `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Simpan nilai hanya di lingkungan server.
 3. Isi GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET untuk OAuth web. Daftarkan redirect URI dengan path `/api/auth/callback/google` pada origin tersebut.
-4. Isi ADMIN_EMAIL dengan satu alamat Google terverifikasi milik admin. Email login yang cocok dengan kolom Email Address di Sheets langsung dikenali sebagai Vanguard. Daftar email disimpan sementara hingga 10 detik. Batasi akses pengisian Form untuk Vanguard dan kumpulkan email terverifikasi. VANGUARD_EMAILS tetap bisa diisi dengan alamat tambahan yang dipisahkan koma. Akun lain mendapat peran Ca-KSEP setelah pengecekan berhasil.
+4. Isi ADMIN_EMAIL dengan satu alamat Google terverifikasi milik admin. Email login yang cocok dengan kolom Email Address di Sheets Vanguard langsung dikenali sebagai Vanguard. Daftar email disimpan sementara hingga 10 detik. Batasi akses pengisian Form untuk Vanguard dan kumpulkan email terverifikasi. VANGUARD_EMAILS tetap bisa diisi dengan alamat tambahan yang dipisahkan koma. Ascendant hanya mendapat akses setelah admin mengimpor profilnya.
 5. Jalankan `npm run db:init` sekali pada database tujuan sebelum menjalankan server. Perintah ini menerapkan migrasi Better Auth dan membuat tabel kajasep dan kajasep_image. Gunakan `npm run build` lalu `npm start` untuk produksi. Sediakan variabel yang sama pada host.
 6. Admin membuka pendaftaran dari dasbor. Profil Vanguard masuk katalog setelah menyimpan moodboard. Uji login dari ketiga peran sebelum membuka akses ke peserta.
 
@@ -22,6 +22,13 @@ Tanpa DATABASE_URL dan GOOGLE_CLIENT_ID, server development menampilkan dua akun
 5. Untuk memperbarui profil, edit respons di Sheets atau isi ulang Form dengan email yang sama. Sistem memilih timestamp terbaru per email. Jika waktunya sama atau tidak ada timestamp, baris paling bawah dipilih. Jika respons terbaru bermasalah, perbaiki baris itu dan buka pratinjau lagi.
 6. **Select all new profiles** hanya memilih profil baru. Centang **Update existing profile** satu per satu, lalu klik **Update selected** atau **Sync selected** untuk pilihan campuran. Tanpa centang, profil lama tidak berubah. Pembaruan menimpa editan website pada kolom Form, termasuk foto dan moodboard. Kolom yang tidak ada di Form tetap dipertahankan.
 7. Akun, peran, antrean, dan keputusan PDKT tetap sama. Sistem menolak pengurangan slot yang sudah terpakai dan melewati profil yang berubah sejak pratinjau. Vanguard tetap dapat mengedit melalui **Edit profile**. Website tidak menulis ke Sheets.
+
+## Persetujuan Ascendant
+
+1. Gunakan service account yang sama untuk [Sheets Ascendant](https://docs.google.com/spreadsheets/d/13i9FbyFqSCSwaP5nD1a7frpcdulJKNAxSTdemR6zJwc/edit#gid=523912367) dan folder foto. Berikan akses Viewer dan pastikan kedua kredensial service account tersedia di Vercel.
+2. Di dashboard admin pilih **Preview Ascendant responses**. Periksa nama, email, dan nomor Ca-KSEP terhadap daftar peserta resmi. Centang peserta yang disetujui lalu klik **Import selected**. Pengisian Form dan pratinjau saja tidak memberi akses. Email admin dan Vanguard dilewati. Nomor ganda diblokir.
+3. Peserta masuk menggunakan akun Google yang sama tanpa setup profil ulang. Nama, nama panggilan, fakultas, jurusan opsional, nomor, dan foto jika ada diambil dari respons terbaru. Foto tidak ditampilkan ke Vanguard. Peserta tidak dapat mengganti nomor dari website.
+4. Koreksi data dengan memilih **Update** untuk email yang sama. Persetujuan tersimpan di Neon. Menghapus respons dari Sheets tidak mencabut akses yang telah diberikan.
 
 ## Aturan
 Perubahan antrean dilindungi transaksi PostgreSQL dengan kunci baris. Kapasitas aktif mengikuti sisa slot ditambah satu bila hak menolak masih tersedia. Setelah slot terakhir terisi, antrean lain ditutup dengan status Slot terisi. Penutupan tanpa kontak sesudah 72 jam perlu dikonfirmasi Vanguard dan tidak mengurangi hak menolak. Tanggal PDKT mengikuti waktu Vanguard menandai selesai. Batas keputusan ditampilkan hingga H+3 atau akhir 19 Januari 2027 WIB, tanpa keputusan otomatis. Komunikasi, penandaan spreadsheet penolakan, dan lamaran tetap di luar web.

@@ -60,6 +60,13 @@ export function useSessionState() {
         form ? { method: "POST", body: form } : { cache: "no-store" },
       );
       const result = await res.json();
+      if (res.status === 403 && result.denied) {
+        set({ ready: true, demo: false, loginOrigin: result.loginOrigin });
+        setLogin(true);
+        fail(result.error);
+        if (location.search.includes("welcome")) router.replace(paths.home);
+        return;
+      }
       if (!res.ok)
         throw Error(
           result.error || "Your session has expired. Reload the page and log in again.",
