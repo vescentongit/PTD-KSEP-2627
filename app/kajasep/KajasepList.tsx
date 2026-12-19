@@ -77,11 +77,13 @@ export function KajasepList({
             <ProfilePicture name={p.name} photo={p.photo} />
             <span className="card-info">
               <small>
-                {p.id === chosen
-                  ? "Your choice"
-                  : p.available
-                    ? "Slot " + p.queued + "/" + p.capacity
-                    : "Full"}{" "}
+                {p.remaining <= 0
+                  ? "FULL"
+                  : p.id === chosen
+                    ? "Your choice"
+                    : p.available
+                      ? "Slot " + p.queued + "/" + p.capacity
+                      : "Full"}
               </small>
               <b>{p.nick}</b>
               <span>{p.major}</span>
