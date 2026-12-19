@@ -1,5 +1,6 @@
 import { Footer } from "@/components/Footer";
-
+import Image from "next/image";
+import title from "@/public/Test-Title.png";
 import { ArrowRight, ChevronDown } from "lucide-react";
 
 export function Landing({ start }: { start: () => void }) {
@@ -12,8 +13,14 @@ export function Landing({ start }: { start: () => void }) {
           <div className="eyebrow">
             Kelompok Studi Ekonomi & Pasar Modal ITB Presents
           </div>
-          <h1>PTD KSEP 2026</h1>
-          <div className="script">The Odyssey</div>
+          <h1>
+            <Image
+              src={title}
+              alt="PTD KSEP 2026"
+              sizes="(max-width: 920px) 90vw, 58vw"
+              preload
+            />
+          </h1>
           <p className="tagline">
             Choose your KaJaSEP and <br className="narrow" />
             start your journey in KSEP ITB.
