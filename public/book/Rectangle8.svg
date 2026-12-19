@@ -1,9 +1,0 @@
-<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="1432" height="738" viewBox="0 0 1432 738" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path id="Rectangle 8" d="M0 10C0 4.47717 4.47715 0 10 0H1422C1427.52 0 1432 4.47715 1432 10V728C1432 733.523 1427.52 738 1422 738H9.99997C4.47712 738 0 733.523 0 728V10Z" fill="url(#paint0_radial_0_8)"/>
-<defs>
-<radialGradient id="paint0_radial_0_8" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(716 369) rotate(90) scale(369 716)">
-<stop offset="0.677885"/>
-<stop offset="1" stop-color="#222C4C"/>
-</radialGradient>
-</defs>
-</svg>

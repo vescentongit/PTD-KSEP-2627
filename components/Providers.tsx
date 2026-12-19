@@ -90,7 +90,7 @@ export function Providers({ children }: { children: ReactNode }) {
               disabled={busy}
               onClick={() => account("google")}
             >
-              Log in with Google
+              Log in with your registrated Google account
             </button>
           ) : (
             <p>
@@ -118,8 +118,6 @@ export function Providers({ children }: { children: ReactNode }) {
                   cancel: "You’ll give up your spot and can choose another KaJaSEP.",
                   accept:
                     "Make sure you’ve completed PDKT and shared your decision in a private message.",
-                  revoke:
-                    "Tell your DeJaSEP privately first. This ends the match and frees one slot. They can apply again only while registration is open. This won’t use your rejection allowance.",
                   reject:
                     "Tell the applicant privately first. Rejecting this application removes it from your queue and uses your only rejection for the program.",
                   timeout:
@@ -148,9 +146,7 @@ export function Providers({ children }: { children: ReactNode }) {
               className="primary"
               onClick={() => send(ask)}
             >
-              {ask.action === "revoke"
-                ? "Yes, cancel acceptance"
-                : ask.action === "reject" ? "Yes, reject application" : "Yes, continue"}
+              {ask.action === "reject" ? "Yes, reject application" : "Yes, continue"}
             </button>
           </div>
         </Modal>
