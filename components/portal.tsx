@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 
 import type { View } from "@/lib/rules";
 import { client } from "@/lib/auth-client";
+import { prepareProfileImages } from "@/lib/profile-upload";
 
 export const actions: Record<string, string> = {
   join: "Join queue",
@@ -56,6 +57,7 @@ export function useSessionState() {
     setBusy(true);
     fail("");
     try {
+      if (form?.get("action") === "save") await prepareProfileImages(form);
       const res = await fetch(
         "/api/kajasep",
         form ? { method: "POST", body: form } : { cache: "no-store" },

@@ -91,7 +91,7 @@ export function ProfileForm({
           </label>
         ) : null
       )}
-      <small>JPG, PNG, or WebP. Up to 3 MB per image.</small>
+      <small>JPG, PNG, or WebP. Up to 10 MB and 32 MP per image. Large uploads are compressed automatically.</small>
       <button className="primary" disabled={busy}>
         Save profile
       </button>

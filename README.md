@@ -34,7 +34,7 @@ Tanpa DATABASE_URL dan GOOGLE_CLIENT_ID, server development menampilkan dua akun
 ## Aturan
 Perubahan antrean dilindungi transaksi PostgreSQL dengan kunci baris. Kapasitas aktif mengikuti sisa slot ditambah satu bila hak menolak masih tersedia. Setelah slot terakhir terisi, antrean lain ditutup dengan status Slot terisi. Penutupan tanpa kontak sesudah 72 jam perlu dikonfirmasi Vanguard dan tidak mengurangi hak menolak. Tanggal PDKT mengikuti waktu Vanguard menandai selesai. Batas keputusan ditampilkan hingga H+3 atau akhir 19 Januari 2027 WIB, tanpa keputusan otomatis. Komunikasi, penandaan spreadsheet penolakan, dan lamaran tetap di luar web.
 
-Gambar dikonversi ke WebP dan disimpan terpisah di PostgreSQL. Maksimum 3 MB per file, sesuaikan juga dengan batas ukuran unggahan host. Belum ada penghapusan otomatis gambar lama.
+Gambar dikonversi ke WebP dan disimpan terpisah di PostgreSQL. Batas tiap file 10 MB dan 32 MP. Browser mengompresi gambar jika ukuran gabungannya melebihi 4 MB agar unggahan muat dalam satu permintaan ke Vercel. Belum ada penghapusan otomatis gambar lama.
 
 ## Pengujian
 `npm test` memeriksa aturan domain. `npm run lint` dan `npm run build` memeriksa kode dan build.

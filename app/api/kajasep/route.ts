@@ -16,6 +16,7 @@ import {
   checkSlots,
 } from "@/lib/rules";
 import { convertImage } from "@/lib/image";
+import { maxImageBytes } from "@/lib/profile-upload";
 import { isOnVanguardSheet, syncSheet } from "@/lib/sync-sheet";
 const demos = ["ca", "ca2", "v0", "admin"];
 const json = (data: unknown, status = 200) =>
@@ -123,9 +124,9 @@ async function handle(req: NextRequest) {
       const file = form.get(k);
       if (file instanceof File && file.size) {
         ensure(
-          file.size <= 3 * 1024 * 1024 &&
+          file.size <= maxImageBytes &&
             ["image/jpeg", "image/png", "image/webp"].includes(file.type),
-          "Upload a JPG, PNG, or WebP file up to 3 MB.",
+          "Upload a JPG, PNG, or WebP file up to 10 MB per image.",
         );
         const id = crypto.randomUUID();
         try {
