@@ -233,7 +233,7 @@ export function parseSheet(
           role: "ca",
           imported: "ascendant",
           name: field("name", 80, true),
-          nick: field("nick", 40),
+          nick: field("nick", 40) || previous?.nick,
           faculty: field("faculty", 60, true),
           major: field("major", 80),
           number,

@@ -156,6 +156,7 @@ export default function Dashboard() {
         )}
         {ca && (
           <p>
+            {me.nick && <>{me.nick} · </>}
             {me.number} · {[me.faculty, me.major].filter(Boolean).join(" · ")}
           </p>
         )}

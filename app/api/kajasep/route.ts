@@ -116,8 +116,9 @@ async function handle(req: NextRequest) {
   }
   const images = new Map<string, Buffer>();
   const uploads: Partial<Profile> = {};
-  if (action === "save" && (configuredRole === "vanguard" || storedVanguard))
+  if (action === "save" && !listed)
     for (const k of ["board", "photo"] as const) {
+      if (k === "board" && configuredRole !== "vanguard" && !storedVanguard) continue;
       const file = form.get(k);
       if (file instanceof File && file.size) {
         ensure(
@@ -165,8 +166,10 @@ async function handle(req: NextRequest) {
             );
             me = {
               ...me,
+              ...uploads,
               id,
               name,
+              nick: form.has("nick") ? field("nick", 40) : me.nick,
               major,
               role,
               number,

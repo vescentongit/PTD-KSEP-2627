@@ -32,6 +32,25 @@ const email = "nara@example.org";
 const database = () => ({ accounts: {}, people: [], entries: [], open: true });
 const preview = (db, ...rows) => parseSheet([columns, ...rows], db, new Set());
 
+test("CSV imports without nicknames or photos keep later website edits on resync", () => {
+  const db = database();
+  const csvRow = [...row];
+  csvRow[0] = csvRow[3] = csvRow[7] = "";
+  const [first] = preview(db, csvRow);
+  assert.equal(first.preview.issue, "");
+  assert.equal(first.photo, undefined);
+  saveAscendant(db, first, false);
+  const person = db.people[0];
+  person.nick = "Nara";
+  person.photo = "/api/kajasep?image=personal";
+  csvRow[5] = "Economics";
+  const [updated] = preview(db, csvRow);
+  saveAscendant(db, updated, true);
+  assert.equal(db.people[0].nick, "Nara");
+  assert.equal(db.people[0].photo, person.photo);
+  assert.equal(db.people[0].major, "Economics");
+});
+
 test("a response alone cannot grant access or change roles", () => {
   const db = database();
   const [candidate] = preview(db, row);

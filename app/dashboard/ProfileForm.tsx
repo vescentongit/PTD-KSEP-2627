@@ -34,7 +34,6 @@ export function ProfileForm({
       {input("Full name", "name")}
       {v ? (
         <>
-          {input("Preferred name", "nick", 40)}
           {input("Faculty", "faculty", 60, false)}
           {input("Major", "major")}
           {input("PDKT contact (WhatsApp or private LINE ID)", "contact", 100, false)}
@@ -66,19 +65,6 @@ export function ProfileForm({
               defaultValue={p.bio}
             />
           </label>
-          {(["photo", "board"] as const).map((k) => (
-            <label key={k}>
-              {k === "photo" ? "Profile picture (optional)" : "Moodboard (shown in your profile details)"}{" "}
-              {p[k] && "· Leave blank to keep your current image"}
-              <input
-                type="file"
-                name={k}
-                accept="image/png,image/jpeg,image/webp"
-                required={k === "board" && !p.board}
-              />
-            </label>
-          ))}
-          <small>JPG, PNG, or WebP. Up to 3 MB per image.</small>
         </>
       ) : (
         <>
@@ -90,6 +76,22 @@ export function ProfileForm({
           <small>Your chosen KaJaSEP can see your name, preferred name, photo, faculty and major while your application is active or accepted.</small>
         </>
       )}
+      {input(v ? "Preferred name" : "Preferred name (optional)", "nick", 40, v)}
+      {(["photo", "board"] as const).map((k) =>
+        k === "photo" || v ? (
+          <label key={k}>
+            {k === "photo" ? "Profile picture (optional)" : "Moodboard (shown in your profile details)"}{" "}
+            {p[k] && "· Leave blank to keep your current image"}
+            <input
+              type="file"
+              name={k}
+              accept="image/png,image/jpeg,image/webp"
+              required={k === "board" && !p.board}
+            />
+          </label>
+        ) : null
+      )}
+      <small>JPG, PNG, or WebP. Up to 3 MB per image.</small>
       <button className="primary" disabled={busy}>
         Save profile
       </button>
