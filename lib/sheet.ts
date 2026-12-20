@@ -166,6 +166,9 @@ export function parseSheet(
     const id = db.accounts[email];
     const previous = people.get(id);
     const lastVersion = db.sheetVersions?.[id];
+    const edits = !ascendant && previous?.role === "vanguard"
+      ? db.vanguardEdits?.[id] ?? []
+      : [];
     // Use mapped column names, so reordering rows or columns doesn't mark an edit.
     const version = createHash("sha256")
       .update(
@@ -187,6 +190,7 @@ export function parseSheet(
           id,
           previous,
           lastVersion,
+          edits,
         ]),
       )
       .digest("hex");
@@ -249,9 +253,10 @@ export function parseSheet(
       );
       ensure(/^setuju$/i.test(get("consent")), "Missing consent.");
       ensure(/^[12]$/.test(preview.slots), "Select 1 or 2 slots.");
+      if (edits.includes("slots")) preview.slots = String(previous?.slots);
       if (previous) checkSlots(db, previous, Number(preview.slots));
-      candidate.photo = fileId(get("photo"), "profile picture");
-      candidate.board = fileId(get("board"), "moodboard");
+      if (!edits.includes("photo")) candidate.photo = fileId(get("photo"), "profile picture");
+      if (!edits.includes("board")) candidate.board = fileId(get("board"), "moodboard");
       const contact = field("contact", 100) || field("lineId", 64);
       ensure(contact, "Missing PDKT contact.");
       candidate.profile = {
@@ -288,6 +293,9 @@ export function parseSheet(
           "preference",
         ] as const)
           if (!index.has(k)) candidate.profile[k] = previous[k];
+        for (const key of edits)
+          Object.assign(candidate.profile, { [key]: previous[key] });
+        ensure(candidate.profile.contact || candidate.profile.lineId, "Missing PDKT contact.");
       }
     } catch (e) {
       if (!(e instanceof Invalid)) throw e;
@@ -388,6 +396,7 @@ export function saveVanguard(db: Database, row: Candidate, update: boolean) {
     stale,
   );
   checkSlots(db, db.people[index], profile.slots!);
+  if (row.preview.status === "unchanged") return;
   db.people[index] = profile;
   recordVersion(db, profile.id, row);
 }

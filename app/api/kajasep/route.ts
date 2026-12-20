@@ -9,6 +9,7 @@ import {
   Invalid,
   project,
   portalIdentity,
+  rememberVanguardEdits,
   socialProfile,
   type Profile,
   type Role,
@@ -198,6 +199,7 @@ async function handle(req: NextRequest) {
             };
             ensure(me.contact || me.lineId, "Enter a LINE ID or WhatsApp number for PDKT.");
             ensure(me.board, "Upload your moodboard first.");
+            rememberVanguardEdits(db, existing, me);
           }
           db.accounts[email] = id;
           db.people = db.people.filter((p) => p.id !== id).concat(me);

@@ -6,7 +6,7 @@ import {
   rosterEmails,
   saveVanguard,
 } from "../lib/sheet.ts";
-import { portalIdentity, change } from "../lib/rules.ts";
+import { portalIdentity, change, rememberVanguardEdits } from "../lib/rules.ts";
 
 const headers = [
   "Email Address",
@@ -187,9 +187,38 @@ test("update is opt-in, retains ID, absent columns and all application history",
   saveVanguard(db, update, true);
   assert.equal(db.people.length, 1);
   assert.equal(db.people[0].id, id);
-  assert.equal(db.people[0].name, row[1]);
+  assert.equal(db.people[0].name, "Website");
   assert.ok(db.people[0].linkedin);
   assert.deepEqual(db.entries, history);
+});
+test("resubmission keeps website changes, cleared fields and uploads across saves", () => {
+  const db = { accounts: {}, people: [], entries: [] };
+  const preview = (cells) => parseSheet([headers, cells], db)[0];
+  saveVanguard(db, preview(row), false);
+  function edit(changes) {
+    const next = { ...db.people[0], ...changes };
+    rememberVanguardEdits(db, db.people[0], next);
+    db.people[0] = next;
+  }
+  edit({ bio: "From web", tags: "", photo: "web-photo" });
+  edit({ board: "web-board", slots: 1 });
+  const changed = [...row];
+  changed[1] = "New full name";
+  changed[4] = "From Sheets";
+  const update = preview(changed);
+  assert.equal(update.preview.status, "updated");
+  assert.equal(update.preview.slots, "1");
+  assert.equal(update.photo, undefined);
+  assert.equal(update.board, undefined);
+  saveVanguard(db, update, true);
+  const saved = db.people[0];
+  assert.equal(saved.name, changed[1]);
+  assert.equal(saved.bio, "From web");
+  assert.equal(saved.tags, "");
+  assert.equal(saved.slots, 1);
+  assert.equal(saved.photo, "web-photo");
+  assert.equal(saved.board, "web-board");
+  assert.equal(preview(changed).preview.status, "unchanged");
 });
 test("stale updates, occupied slots and Ca-KSEP accounts are protected", () => {
   const db = { accounts: {}, people: [], entries: [] };

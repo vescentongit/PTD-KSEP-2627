@@ -28,17 +28,18 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
   const [selected, select] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
-  const ready = rows.filter((r) => !r.issue);
+  const selectable = (r: Preview) => !r.issue && (ascendant || r.status !== "unchanged");
+  const ready = rows.filter(selectable);
   const presets = [
     { label: "Select new", items: ready.filter((r) => r.status === "new") },
     {
       label: "Select updated",
       items: ready.filter((r) => r.status === "updated"),
     },
-    {
+    ...(ascendant ? [{
       label: "Select new & updated",
       items: ready.filter((r) => r.status !== "unchanged"),
-    },
+    }] : []),
     { label: "Select all", items: ready },
   ];
   const updates = ready
@@ -116,10 +117,9 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
           : "No profiles imported yet."}
       </small>
       <p>
-        {ascendant &&
-          "Importing grants portal access. Check each email and Ca-KSEP number first. "}
-        Syncing an existing profile replaces website edits with the latest
-        response.
+        {ascendant
+          ? "Importing grants portal access. Check each email and Ca-KSEP number first. Updates can replace website edits."
+          : "Sync skips unchanged responses and keeps fields edited on the website."}
       </p>
       {data.demo ? (
         <p>Google Sheets is unavailable in demo mode.</p>
@@ -162,7 +162,7 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
                 <input
                   type="checkbox"
                   checked={selected.includes(row.key)}
-                  disabled={pending || !!row.issue}
+                  disabled={pending || !selectable(row)}
                   onChange={(e) =>
                     select(
                       e.target.checked
@@ -203,8 +203,8 @@ export function SheetSync({ cohort }: { cohort: Cohort }) {
           {updates.length > 0 && (
             <small>
               Updating {updates.length} existing{" "}
-              {updates.length === 1 ? "profile" : "profiles"} will overwrite
-              website edits. Queues and decisions stay unchanged.
+              {updates.length === 1 ? "profile" : "profiles"}.
+              Queues and decisions stay unchanged.
             </small>
           )}
           {ready.length > 0 && (

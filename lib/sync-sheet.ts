@@ -177,11 +177,13 @@ export async function syncSheet(
   const prepared = await Promise.all(
     keys.map(async (key) => {
       const row = rows.find((r) => r.preview.key === key);
-      if (!row?.profile || (!ascendant && (!row.photo || !row.board)))
+      if (!row?.profile || row.preview.issue)
         return {
           key,
           issue: row?.preview.issue || "Response changed. Preview again.",
         };
+      if (!ascendant && row.preview.status === "unchanged")
+        return { key, issue: "Unchanged" };
       const update = updates.includes(key);
       if (update !== (row.preview.action === "update"))
         return { key, issue: "Action changed. Preview again." };

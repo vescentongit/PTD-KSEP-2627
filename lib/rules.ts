@@ -33,6 +33,7 @@ export type Entry = {
   state: "active" | "cancelled" | "accepted" | "revoked" | "rejected" | "timeout" | "full";
 };
 export type Database = {
+  vanguardEdits?: Record<string, (keyof Profile)[]>;
   sheetVersions?: Record<string, string>;
   lastAscendantImport?: number;
   lastImport?: number;
@@ -41,6 +42,17 @@ export type Database = {
   open: boolean;
   accounts: Record<string, string>;
 };
+export function rememberVanguardEdits(db: Database, before: Profile | undefined, after: Profile) {
+  const edits = new Set(db.vanguardEdits?.[after.id]);
+  for (const key of Object.keys(after) as (keyof Profile)[]) {
+    if (key === "id" || key === "role" || key === "imported" || key === "number") continue;
+    if ((before?.[key] ?? "") !== (after[key] ?? "")) edits.add(key);
+  }
+  if (edits.size) {
+    db.vanguardEdits ??= {};
+    db.vanguardEdits[after.id] = [...edits];
+  }
+}
 export type View = {
   lastAscendantImport?: number;
   pendingImport?: boolean;
