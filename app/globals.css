@@ -124,7 +124,10 @@ nav,
   place-items: center;
   align-content: center;
   gap: 22px;
-  background: radial-gradient(ellipse at center, #123c78, var(--night) 72%);
+  background:
+    radial-gradient(ellipse at center, #021535b8, #02153526 68%),
+    url(/herofin.webp) center bottom / cover no-repeat var(--night);
+  text-shadow: 0 2px 8px #02091a;
   color: var(--paper);
   font: 600 clamp(15px, 4vw, 19px) var(--serif);
   letter-spacing: .04em;
