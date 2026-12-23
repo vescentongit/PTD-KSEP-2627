@@ -116,6 +116,32 @@ nav,
   color: var(--gold);
   text-transform: uppercase;
 }
+.session-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 22px;
+  background: radial-gradient(ellipse at center, #123c78, var(--night) 72%);
+  color: var(--paper);
+  font: 600 clamp(15px, 4vw, 19px) var(--serif);
+  letter-spacing: .04em;
+}
+.session-loader .rose {
+  width: 88px;
+  height: 88px;
+  filter: drop-shadow(0 0 18px #f4ce8833);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .session-loader .rose {
+    animation: session-compass 5s linear infinite;
+  }
+}
+@keyframes session-compass {
+  to { transform: rotate(360deg); }
+}
 .rose {
   display: block;
   background: url(/kompas.svg) center/contain no-repeat;

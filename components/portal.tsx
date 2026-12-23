@@ -35,6 +35,7 @@ export function useSessionState() {
   const router = useRouter();
   const [data, set] = useState<Partial<View> & { sessionDeadline?: number }>({}),
     [login, setLogin] = useState(false),
+    [openingGoogle, setOpeningGoogle] = useState(false),
     [busy, setBusy] = useState(false),
     [error, fail] = useState(""),
     [ask, confirm] = useState<Command>();
@@ -69,13 +70,15 @@ export function useSessionState() {
     }
   }
   async function sync(form?: FormData, next?: Page) {
+    const welcome = !form && (location.pathname === "/welcome" ||
+      new URLSearchParams(location.search).get("welcome") === "1");
     setBusy(true);
     fail("");
     try {
       if (form?.get("action") === "save") await prepareProfileImages(form);
       const res = await fetch(
         "/api/kajasep",
-        form ? { method: "POST", body: form } : { cache: "no-store" },
+        form ? { method: "POST", body: form } : { cache: "no-store", signal: AbortSignal.timeout(30000) },
       );
       const result = await res.json();
       if (res.status === 401 || (me && !result.me && res.ok && !demo)) {
@@ -86,7 +89,7 @@ export function useSessionState() {
         set({ ready: true, demo: false, loginOrigin: result.loginOrigin });
         setLogin(true);
         fail(result.error);
-        if (location.search.includes("welcome")) router.replace(paths.home);
+        if (welcome) router.replace(paths.home);
         return;
       }
       if (!res.ok)
@@ -100,6 +103,12 @@ export function useSessionState() {
           : Date.now() + result.sessionRemainingMs,
       });
       if (!result.me) {
+        if (welcome) {
+          setLogin(true);
+          fail("Google sign-in could not be verified. Please try again.");
+          router.replace(paths.home);
+          return;
+        }
         if (!form && new URLSearchParams(location.search).get("login") === "1") {
           history.replaceState(null, "", location.pathname);
           setLogin(true);
@@ -109,11 +118,11 @@ export function useSessionState() {
       }
       if (!result.me.name) router.replace(paths.edit);
       else if (next) go(next);
-      else if (!form && location.search.includes("welcome")) {
-        history.replaceState(null, "", "/");
+      else if (welcome) {
         router.replace(result.me.role === "ca" ? paths.list : paths.profile);
       }
     } catch (e) {
+      if (welcome) router.replace(paths.home);
       fail(e instanceof Error ? e.message : "Please try again.");
     } finally {
       setBusy(false);
@@ -126,9 +135,14 @@ export function useSessionState() {
   });
   useEffect(() => {
     const first = setTimeout(() => initial(), 0);
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) setOpeningGoogle(false);
+    };
+    window.addEventListener("pageshow", restore);
     const t = setInterval(() => tick(Date.now()), 30000);
     return () => {
       clearTimeout(first);
+      window.removeEventListener("pageshow", restore);
       clearInterval(t);
     };
   }, []);
@@ -148,16 +162,19 @@ export function useSessionState() {
           !key ? "home" : key.startsWith("ca") ? "list" : "profile",
         );
       } else if (key) {
+        setOpeningGoogle(true);
         if (data.loginOrigin && location.origin !== data.loginOrigin) {
           location.assign(data.loginOrigin + "/?login=1");
           return;
         }
         const result = await client.signIn.social({
           provider: "google",
-          callbackURL: "/?welcome=1",
+          callbackURL: "/welcome",
           disableRedirect: true,
+          fetchOptions: { signal: AbortSignal.timeout(30000) },
         });
         if (result.error || !result.data?.url) {
+          setOpeningGoogle(false);
           fail(result.error?.status === 403
             ? "Login was blocked. Open the main site and try again."
             : "Google sign-in could not start. Please try again.");
@@ -171,6 +188,7 @@ export function useSessionState() {
         go("home");
       }
     } catch {
+      setOpeningGoogle(false);
       fail(key ? "Could not connect to Google sign-in. Check your connection and try again." : "Could not log out. Please try again.");
     } finally {
       setBusy(false);
@@ -203,6 +221,7 @@ export function useSessionState() {
     sync,
     send,
     busy,
+    openingGoogle,
     login,
     setLogin,
     ask,

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { Modal } from "./Modal";
 import { Navbar } from "./Navbar";
+import { SessionLoader } from "./SessionLoader";
 import { Context, useSessionState, actions } from "./portal";
 export function Providers({ children }: { children: ReactNode }) {
   const value = useSessionState();
@@ -24,6 +25,10 @@ export function Providers({ children }: { children: ReactNode }) {
   const { me, demo, admin } = data;
   const cohort = me?.role === "ca" ? "Ascendant" : "Vanguard";
   const pathname = usePathname();
+  if (value.openingGoogle) return <SessionLoader opening />;
+  if (pathname === "/welcome") return children;
+  if (pathname !== "/" && data.ready === undefined && !error)
+    return <SessionLoader />;
   const message = error && (
     <div className="warning" role="alert">
       {error}
@@ -39,13 +44,9 @@ export function Providers({ children }: { children: ReactNode }) {
       ) : !me ? (
         <main className="workspace">
           <h2>Kajasep</h2>
-          {data.ready === undefined && !error ? (
-            <p>Loading your session…</p>
-          ) : (
-            <button className="primary" onClick={start}>
-              Log in to continue
-            </button>
-          )}
+          <button className="primary" onClick={start}>
+            Log in to continue
+          </button>
         </main>
       ) : (
         <main className="workspace">

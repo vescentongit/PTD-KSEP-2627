@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth, ready, demo, authOrigin } from "@/lib/auth";
 import { sessionDeadline } from "@/lib/session";
-import { access, picture } from "@/lib/storage";
+import { access, readSnapshot } from "@/lib/storage";
 import {
   change,
   canAccessPortal,
@@ -12,6 +12,7 @@ import {
   portalIdentity,
   rememberVanguardEdits,
   socialProfile,
+  type Database,
   type Profile,
   type Role,
   checkSlots,
@@ -92,15 +93,11 @@ async function handle(req: NextRequest) {
       ),
     );
   }
-  const img = !write && req.nextUrl.searchParams.get("image");
-  const { storedVanguard, approved, visible } = await access(false, db => {
-    const viewer = db.people.find(p => p.id === db.accounts[email]);
-    return {
-      storedVanguard: viewer?.role === "vanguard" && (admin || viewer.imported === "sheets"),
-      approved: demo || canAccessPortal(configuredRole, viewer, false),
-      visible: !img || canViewImage(db, img, viewer, admin),
-    };
-  });
+  const img = write ? undefined : req.nextUrl.searchParams.get("image") || undefined;
+  const { db: snapshot, content } = await readSnapshot(img);
+  const viewer = snapshot.people.find(p => p.id === snapshot.accounts[email]);
+  const storedVanguard = viewer?.role === "vanguard" && (admin || viewer.imported === "sheets");
+  const approved = demo || canAccessPortal(configuredRole, viewer, false);
   const listed = !demo && configuredRole === "ca" && !storedVanguard &&
     (!img || !approved) && await isOnVanguardSheet(email);
   if (!approved && !listed) return json({
@@ -108,15 +105,21 @@ async function handle(req: NextRequest) {
     error: "This Google account is not on the approved list. Ask the organizers to import your response or try another account.",
   }, 403);
   if (img) {
-    const b = visible && await picture(img);
-    return b
-      ? new Response(b, {
-          headers: {
-            "Content-Type": "image/webp",
-            "Cache-Control": "private, no-store",
-          },
-        })
-      : new Response(null, { status: 404 });
+    if (!content || !canViewImage(snapshot, img, viewer, admin))
+      return new Response(null, { status: 404 });
+    const url = "/api/kajasep?image=" + img;
+    const catalog = snapshot.people.some(p =>
+      p.role === "vanguard" && (p.photo === url || p.board === url));
+    const ttl = Math.min(300, Math.floor((expiresAt - Date.now()) / 1000));
+    return new Response(new Uint8Array(content), {
+      headers: {
+        "Content-Type": "image/webp",
+        "Cache-Control": catalog && ttl > 0
+          ? "private, max-age=" + ttl + ", must-revalidate"
+          : "private, no-store",
+        Vary: "Cookie",
+      },
+    });
   }
   const images = new Map<string, Buffer>();
   const uploads: Partial<Profile> = {};
@@ -144,78 +147,73 @@ async function handle(req: NextRequest) {
         uploads[k] = "/api/kajasep?image=" + id;
       }
     }
-  return json(
-    await access(
-      write,
-      (db) => {
-        const id = db.accounts[email] ?? crypto.randomUUID();
-        const existing = db.people.find((p) => p.id === id);
-        ensure(demo || canAccessPortal(configuredRole, existing, listed));
-        const identity = portalIdentity(existing, configuredRole, listed, id, session?.user.name ?? "");
-        let me = identity.me;
-        const view = () => ({
-          ...project(db, me, demo, admin),
-          sessionRemainingMs: demo ? undefined : Math.max(0, expiresAt - Date.now()),
-        });
-        const role = me.role;
-        if (identity.pendingImport) {
-          ensure(!write, "Your Vanguard profile is awaiting import. Refresh after the admin syncs it.");
-          return { ...view(), pendingImport: true };
-        }
-        if (action === "save") {
-          ensure(role !== "admin");
-          const name = field("name", 80, true),
-            major = field("major", 80, role === "vanguard");
-          if (role === "ca") {
-            const number = me.imported === "ascendant" ? me.number! : field("number", 30, true).toUpperCase();
-            ensure(
-              !db.people.some((p) => p.id !== id && p.number === number),
-              "This Ca-KSEP number is already in use.",
-            );
-            me = {
-              ...me,
-              ...uploads,
-              id,
-              name,
-              nick: form.has("nick") ? field("nick", 40) : me.nick,
-              major,
-              role,
-              number,
-              faculty: field("faculty", 60, true),
-            };
-          } else {
-            const slots = Number(field("slots"));
-            checkSlots(db, me, slots);
-            me = {
-              ...me,
-              ...uploads,
-              name,
-              major,
-              slots,
-              nick: field("nick", 40, true),
-              contact: field("contact", 100),
-              lineId: field("lineId", 64),
-              instagram: socialProfile("instagram", field("instagram", 500)),
-              linkedin: socialProfile("linkedin", field("linkedin", 500)),
-              tags: field("tags", 500),
-              faculty: field("faculty", 60),
-              mbti: field("mbti", 40),
-              traits: field("traits", 250),
-              preference: field("preference", 1000),
-              bio: field("bio", 1500, true),
-            };
-            ensure(me.contact || me.lineId, "Enter a LINE ID or WhatsApp number for PDKT.");
-            ensure(me.board, "Upload your moodboard first.");
-            rememberVanguardEdits(db, existing, me);
-          }
-          db.accounts[email] = id;
-          db.people = db.people.filter((p) => p.id !== id).concat(me);
-        } else if (write) change(db, me, action, field("id"), Date.now(), admin);
-        return view();
-      },
-      images,
-    ),
-  );
+  const processProfile = (db: Database) => {
+    const id = db.accounts[email] ?? crypto.randomUUID();
+    const existing = db.people.find((p) => p.id === id);
+    ensure(demo || canAccessPortal(configuredRole, existing, listed));
+    const identity = portalIdentity(existing, configuredRole, listed, id, session?.user.name ?? "");
+    let me = identity.me;
+    const view = () => ({
+      ...project(db, me, demo, admin),
+      sessionRemainingMs: demo ? undefined : Math.max(0, expiresAt - Date.now()),
+    });
+    const role = me.role;
+    if (identity.pendingImport) {
+      ensure(!write, "Your Vanguard profile is awaiting import. Refresh after the admin syncs it.");
+      return { ...view(), pendingImport: true };
+    }
+    if (action === "save") {
+      ensure(role !== "admin");
+      const name = field("name", 80, true),
+        major = field("major", 80, role === "vanguard");
+      if (role === "ca") {
+        const number = me.imported === "ascendant" ? me.number! : field("number", 30, true).toUpperCase();
+        ensure(
+          !db.people.some((p) => p.id !== id && p.number === number),
+          "This Ca-KSEP number is already in use.",
+        );
+        me = {
+          ...me,
+          ...uploads,
+          id,
+          name,
+          nick: form.has("nick") ? field("nick", 40) : me.nick,
+          major,
+          role,
+          number,
+          faculty: field("faculty", 60, true),
+        };
+      } else {
+        const slots = Number(field("slots"));
+        checkSlots(db, me, slots);
+        me = {
+          ...me,
+          ...uploads,
+          name,
+          major,
+          slots,
+          nick: field("nick", 40, true),
+          contact: field("contact", 100),
+          lineId: field("lineId", 64),
+          instagram: socialProfile("instagram", field("instagram", 500)),
+          linkedin: socialProfile("linkedin", field("linkedin", 500)),
+          tags: field("tags", 500),
+          faculty: field("faculty", 60),
+          mbti: field("mbti", 40),
+          traits: field("traits", 250),
+          preference: field("preference", 1000),
+          bio: field("bio", 1500, true),
+        };
+        ensure(me.contact || me.lineId, "Enter a LINE ID or WhatsApp number for PDKT.");
+        ensure(me.board, "Upload your moodboard first.");
+        rememberVanguardEdits(db, existing, me);
+      }
+      db.accounts[email] = id;
+      db.people = db.people.filter((p) => p.id !== id).concat(me);
+    } else if (write) change(db, me, action, field("id"), Date.now(), admin);
+    return view();
+  };
+  return json(write ? await access(true, processProfile, images) : processProfile(snapshot));
 }
 async function route(req: NextRequest) {
   try {

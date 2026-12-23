@@ -1,5 +1,5 @@
 import { demo, pool } from "./auth";
-import { type Database, type Profile } from "./rules";
+import { Invalid, type Database, type Profile } from "./rules";
 import fs from "node:fs";
 const dir = ".kajasep-demo";
 function seed(): Database {
@@ -50,38 +50,56 @@ function seed(): Database {
     accounts: { "v0@demo.invalid": "v0" },
   };
 }
+// A single statement gives the image and its access rules the same snapshot.
+export async function readSnapshot(image?: string) {
+  if (image && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(image))
+    throw new Invalid("Invalid image ID");
+  if (demo) {
+    const file = dir + "/state.json";
+    const db: Database = fs.existsSync(file)
+      ? JSON.parse(fs.readFileSync(file, "utf8"))
+      : seed();
+    const content = image && fs.existsSync(dir + "/" + image)
+      ? fs.readFileSync(dir + "/" + image)
+      : undefined;
+    return { db, content };
+  }
+  const { rows } = await pool.query<{ db: Database; content?: Buffer }>(
+    image
+      ? "SELECT k.data AS db, i.content FROM kajasep k LEFT JOIN kajasep_image i ON i.id=$1 WHERE k.id=1"
+      : "SELECT data AS db FROM kajasep WHERE id=1",
+    image ? [image] : [],
+  );
+  return rows[0];
+}
+
 export async function access<T>(
   write: boolean,
   fn: (db: Database) => T,
   images = new Map<string, Buffer>(),
 ) {
+  if (!write) return fn((await readSnapshot()).db);
   if (demo) {
     fs.mkdirSync(dir, { recursive: true });
     const file = dir + "/state.json";
-    const db: Database = fs.existsSync(file)
-      ? JSON.parse(fs.readFileSync(file, "utf8"))
-      : seed();
+    const { db } = await readSnapshot();
     const result = fn(db);
-    if (write) {
-      for (const [id, b] of images) fs.writeFileSync(dir + "/" + id, b);
-      fs.writeFileSync(file + ".tmp", JSON.stringify(db));
-      fs.renameSync(file + ".tmp", file);
-    }
+    for (const [id, b] of images) fs.writeFileSync(dir + "/" + id, b);
+    fs.writeFileSync(file + ".tmp", JSON.stringify(db));
+    fs.renameSync(file + ".tmp", file);
     return result;
   }
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const { rows } = await client.query(
-      "SELECT data FROM kajasep WHERE id=1" + (write ? " FOR UPDATE" : ""),
+      "SELECT data FROM kajasep WHERE id=1 FOR UPDATE",
     );
     const db = rows[0].data as Database;
     const result = fn(db);
-    if (write) {
-      for (const [id, b] of images)
-        await client.query("INSERT INTO kajasep_image VALUES($1,$2)", [id, b]);
-      await client.query("UPDATE kajasep SET data=$1 WHERE id=1", [db]);
-    }
+    for (const [id, b] of images)
+      await client.query("INSERT INTO kajasep_image VALUES($1,$2)", [id, b]);
+    await client.query("UPDATE kajasep SET data=$1 WHERE id=1", [db]);
     await client.query("COMMIT");
     return result;
   } catch (error) {
@@ -90,14 +108,4 @@ export async function access<T>(
   } finally {
     client.release();
   }
-}
-export async function picture(id: string) {
-  if (!/^[a-f0-9-]{36}$/.test(id)) return;
-  if (demo)
-    return fs.existsSync(dir + "/" + id)
-      ? fs.readFileSync(dir + "/" + id)
-      : undefined;
-  return (
-    await pool.query("SELECT content FROM kajasep_image WHERE id=$1", [id])
-  ).rows[0]?.content;
 }
