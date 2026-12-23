@@ -6,6 +6,10 @@ import { usePortal } from "@/components/portal";
 import { KajasepModal } from "./KajasepModal";
 import { InterestTags } from "./InterestTags";
 const size = 6;
+const alphabet = new Intl.Collator("id", { sensitivity: "base" });
+function cardName(profile: View["cards"][number]) {
+  return profile.nick?.trim() || profile.name.trim();
+}
 export function KajasepList({
   cards,
   open,
@@ -25,6 +29,9 @@ export function KajasepList({
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
+  );
+  shown.sort((a, b) =>
+    alphabet.compare(cardName(a), cardName(b)) || alphabet.compare(a.name, b.name),
   );
   const pages = Math.ceil(shown.length / size),
     current = Math.max(0, Math.min(page, pages - 1));
@@ -85,7 +92,7 @@ export function KajasepList({
                       ? "Slot " + p.queued + "/" + p.capacity
                       : "Full"}
               </small>
-              <b>{p.nick}</b>
+              <b>{cardName(p)}</b>
               <span>{p.major}</span>
               <InterestTags tags={p.tags} limit={3} />
             </span>
