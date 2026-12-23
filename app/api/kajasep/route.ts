@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth, ready, demo, authOrigin } from "@/lib/auth";
+import { sessionDeadline } from "@/lib/session";
 import { access, picture } from "@/lib/storage";
 import {
   change,
@@ -55,10 +56,11 @@ async function handle(req: NextRequest) {
   }
   const key = req.cookies.get("demo")?.value;
   const session = await auth?.api.getSession({ headers: req.headers });
+  const expiresAt = session ? sessionDeadline(session.session) : 0;
   const email =
     demo && key && demos.includes(key)
       ? key + "@demo.invalid"
-      : session?.user.emailVerified
+      : session?.user.emailVerified && expiresAt > Date.now()
         ? session.user.email.trim().toLowerCase()
         : null;
   if (!email) return json({
@@ -151,10 +153,14 @@ async function handle(req: NextRequest) {
         ensure(demo || canAccessPortal(configuredRole, existing, listed));
         const identity = portalIdentity(existing, configuredRole, listed, id, session?.user.name ?? "");
         let me = identity.me;
+        const view = () => ({
+          ...project(db, me, demo, admin),
+          sessionRemainingMs: demo ? undefined : Math.max(0, expiresAt - Date.now()),
+        });
         const role = me.role;
         if (identity.pendingImport) {
           ensure(!write, "Your Vanguard profile is awaiting import. Refresh after the admin syncs it.");
-          return { ...project(db, me, demo, admin), pendingImport: true };
+          return { ...view(), pendingImport: true };
         }
         if (action === "save") {
           ensure(role !== "admin");
@@ -205,7 +211,7 @@ async function handle(req: NextRequest) {
           db.accounts[email] = id;
           db.people = db.people.filter((p) => p.id !== id).concat(me);
         } else if (write) change(db, me, action, field("id"), Date.now(), admin);
-        return project(db, me, demo, admin);
+        return view();
       },
       images,
     ),

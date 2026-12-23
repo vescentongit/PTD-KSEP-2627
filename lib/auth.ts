@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { Pool } from "pg";
+import { sessionPolicy } from "./session";
 // A local .env copied into Vercel must not send OAuth callbacks to localhost.
 const configuredURL = process.env.BETTER_AUTH_URL?.trim();
 export const authOrigin =
@@ -25,6 +26,7 @@ export const pool = new Pool({
 export const auth = ready
   ? betterAuth({
       database: pool,
+      session: sessionPolicy,
       baseURL: authOrigin,
       secret: process.env.BETTER_AUTH_SECRET,
       socialProviders: {

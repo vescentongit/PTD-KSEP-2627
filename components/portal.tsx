@@ -33,12 +33,27 @@ const paths = {
 };
 export function useSessionState() {
   const router = useRouter();
-  const [data, set] = useState<Partial<View>>({}),
+  const [data, set] = useState<Partial<View> & { sessionDeadline?: number }>({}),
     [login, setLogin] = useState(false),
     [busy, setBusy] = useState(false),
     [error, fail] = useState(""),
     [ask, confirm] = useState<Command>();
   const { me, demo } = data;
+  const deadline = data.sessionDeadline;
+  useEffect(() => {
+    if (deadline === undefined) return;
+    const check = () => {
+      if (Date.now() >= deadline) location.replace("/?login=1");
+    };
+    const timer = setTimeout(check, Math.max(0, deadline - Date.now()));
+    window.addEventListener("pageshow", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pageshow", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [deadline]);
   function go(next: Page) {
     setLogin(false);
 
@@ -63,6 +78,10 @@ export function useSessionState() {
         form ? { method: "POST", body: form } : { cache: "no-store" },
       );
       const result = await res.json();
+      if (res.status === 401 || (me && !result.me && res.ok && !demo)) {
+        location.replace("/?login=1");
+        return;
+      }
       if (res.status === 403 && result.denied) {
         set({ ready: true, demo: false, loginOrigin: result.loginOrigin });
         setLogin(true);
@@ -74,7 +93,12 @@ export function useSessionState() {
         throw Error(
           result.error || "Your session has expired. Reload the page and log in again.",
         );
-      set(result);
+      set({
+        ...result,
+        sessionDeadline: result.sessionRemainingMs === undefined
+          ? undefined
+          : Date.now() + result.sessionRemainingMs,
+      });
       if (!result.me) {
         if (!form && new URLSearchParams(location.search).get("login") === "1") {
           history.replaceState(null, "", location.pathname);
