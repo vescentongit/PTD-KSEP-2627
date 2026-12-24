@@ -110,9 +110,8 @@ dialog:has(.board)::backdrop {
   align-items: flex-start;
 }
 .social-links {
-  display: grid;
-  width: fit-content;
-  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
   gap: 7px;
   margin-top: 12px;
   font-size: 14px;
@@ -129,6 +128,7 @@ dialog:has(.board)::backdrop {
   background: var(--glass-tint);
 }
 .social-links > span {
+  overflow-wrap: anywhere;
   user-select: text;
 }
 .social-links svg {

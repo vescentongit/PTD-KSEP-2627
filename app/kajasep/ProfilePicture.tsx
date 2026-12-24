@@ -1,14 +1,19 @@
 import Image from "next/image";
+import { useState } from "react";
 import type { Profile } from "@/lib/rules";
 
 export function ProfilePicture({
   name,
   photo,
 }: Pick<Profile, "name" | "photo">) {
-  if (photo) {
+  const [loaded, setLoaded] = useState("");
+  const [failed, setFailed] = useState("");
+  if (photo && photo !== failed) {
     return (
       <Image
-        className="profile-picture"
+        className={loaded === photo ? "profile-picture" : "profile-picture image-pending"}
+        onLoad={() => setLoaded(photo)}
+        onError={() => setFailed(photo)}
         src={photo}
         unoptimized
         width={180}

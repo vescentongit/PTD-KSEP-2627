@@ -645,6 +645,8 @@ footer a {
 }
 @media (max-width: 540px) {
   .identity {
+    /* Use the full modal width below the floating close button. */
+    clear: right;
     flex-direction: column;
     text-align: center;
   }
@@ -657,8 +659,6 @@ footer a {
     padding-right: 0;
   }
   .identity .social-links {
-    display: flex;
-    flex-wrap: wrap;
     justify-content: center;
     width: 100%;
     margin-inline: auto;
@@ -776,6 +776,9 @@ body:has(dialog[open]) {
   text-overflow: ellipsis;
 }
 @media (max-width: 540px) {
+  .modal .profile-facts {
+    justify-content: center;
+  }
   .modal .profile-facts span {
     padding: 5px 8px;
     font-size: 12px;

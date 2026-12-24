@@ -13,7 +13,7 @@ import { client } from "@/lib/auth-client";
 import { prepareProfileImages } from "@/lib/profile-upload";
 
 export const actions: Record<string, string> = {
-  join: "Join queue",
+  join: "Join PDKT",
   cancel: "Leave queue",
   contact: "Confirm contact",
   meet: "Mark PDKT as complete",

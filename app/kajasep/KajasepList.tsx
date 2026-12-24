@@ -17,7 +17,7 @@ export function KajasepList({
   cards: View["cards"];
   open: boolean;
 }) {
-  const { ask, data } = usePortal();
+  const { data } = usePortal();
   const [query, search] = useState(""),
     [only, filter] = useState(false),
     [page, setPage] = useState(0),
@@ -30,12 +30,15 @@ export function KajasepList({
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  shown.sort((a, b) =>
-    alphabet.compare(cardName(a), cardName(b)) || alphabet.compare(a.name, b.name),
+  shown.sort(
+    (a, b) =>
+      alphabet.compare(cardName(a), cardName(b)) ||
+      alphabet.compare(a.name, b.name),
   );
   const pages = Math.ceil(shown.length / size),
     current = Math.max(0, Math.min(page, pages - 1));
-  const selected = cards.find((p) => p.id === card);
+  const index = shown.findIndex((p) => p.id === card);
+  const selected = shown[index];
   const chosen =
     data.me?.role === "ca" &&
     data.entries?.find((e) => e.state === "active" || e.state === "accepted")
@@ -116,7 +119,9 @@ export function KajasepList({
           >
             <ChevronLeft />
           </button>
-          <span aria-live="polite">{current + 1} / {pages}</span>
+          <span aria-live="polite">
+            {current + 1} / {pages}
+          </span>
           <button
             aria-label="Next page"
             disabled={current === pages - 1}
@@ -126,8 +131,17 @@ export function KajasepList({
           </button>
         </div>
       )}
-      {selected && !ask && (
-        <KajasepModal selected={selected} close={() => select("")} />
+      {selected && (
+        <KajasepModal
+          selected={selected}
+          close={() => select("")}
+          index={index}
+          total={shown.length}
+          navigate={(step) => {
+            const next = shown[index + step];
+            if (next) select(next.id);
+          }}
+        />
       )}
     </>
   );
