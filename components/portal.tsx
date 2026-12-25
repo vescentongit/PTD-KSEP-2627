@@ -9,7 +9,7 @@ import {
 import { useRouter } from "next/navigation";
 
 import type { View } from "@/lib/rules";
-import { client } from "@/lib/auth-client";
+import { getAuthClient } from "@/lib/auth-client";
 import { prepareProfileImages } from "@/lib/profile-upload";
 
 export const actions: Record<string, string> = {
@@ -167,7 +167,7 @@ export function useSessionState() {
           location.assign(data.loginOrigin + "/?login=1");
           return;
         }
-        const result = await client.signIn.social({
+        const result = await getAuthClient().signIn.social({
           provider: "google",
           callbackURL: "/welcome",
           disableRedirect: true,
@@ -182,7 +182,7 @@ export function useSessionState() {
         }
         location.assign(result.data.url);
       } else {
-        const result = await client.signOut();
+        const result = await getAuthClient().signOut();
         if (result.error) throw Error();
         set({ ready: true, loginOrigin: data.loginOrigin });
         go("home");
