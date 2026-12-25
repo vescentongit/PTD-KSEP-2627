@@ -1,4 +1,5 @@
 import type { Profile } from "@/lib/rules";
+import { imageHint } from "@/lib/profile-upload";
 export function ProfileForm({
   p,
   submit,
@@ -92,13 +93,13 @@ export function ProfileForm({
             <input
               type="file"
               name={k}
-              accept="image/png,image/jpeg,image/webp"
+              accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif"
               required={k === "board" && !p.board}
             />
           </label>
         ) : null
       )}
-      <small>JPG, PNG, or WebP. Up to 10 MB and 32 MP per image. Large uploads are compressed automatically.</small>
+      <small>{imageHint} Large uploads are compressed automatically.</small>
       <button className="primary" disabled={busy}>
         Save profile
       </button>

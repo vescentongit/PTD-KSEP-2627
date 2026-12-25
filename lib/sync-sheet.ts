@@ -69,7 +69,7 @@ async function driveImage(
   }
   return convertImage(Buffer.concat(chunks), kind).catch(() => {
     throw new Invalid(
-      "Invalid " + kind + ". Use JPG, PNG or WebP up to 32 MP.",
+      "Invalid " + kind + ". Use JPG, PNG, WebP, HEIC or HEIF up to 32 MP.",
     );
   });
 }

@@ -19,7 +19,7 @@ import {
   checkSlots,
 } from "@/lib/rules";
 import { convertImage } from "@/lib/image";
-import { maxImageBytes } from "@/lib/profile-upload";
+import { imageHint, validImageFile } from "@/lib/profile-upload";
 import { isOnVanguardSheet, syncSheet } from "@/lib/sync-sheet";
 const demos = ["ca", "ca2", "v0", "admin"];
 const json = (data: unknown, status = 200) =>
@@ -127,11 +127,7 @@ async function handle(req: NextRequest) {
       if (k === "board" && configuredRole !== "vanguard" && !storedVanguard) continue;
       const file = form.get(k);
       if (file instanceof File && file.size) {
-        ensure(
-          file.size <= maxImageBytes &&
-            ["image/jpeg", "image/png", "image/webp"].includes(file.type),
-          "Upload a JPG, PNG, or WebP file up to 10 MB per image.",
-        );
+        ensure(validImageFile(file), imageHint);
         const id = crypto.randomUUID();
         try {
           images.set(

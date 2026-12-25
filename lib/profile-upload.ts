@@ -1,11 +1,24 @@
 export const maxImageBytes = 10 * 1024 * 1024;
+export const imageHint = "JPG, PNG, WebP, HEIC or HEIF. Up to 10 MB and 32 MP per image.";
+
+function isHeif(file: File) {
+  return /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+}
+
+export function validImageFile(file: File) {
+  return file.size <= maxImageBytes && (isHeif(file) ||
+    ["image/jpeg", "image/png", "image/webp"].includes(file.type));
+}
 
 // Leave room for multipart headers and profile fields below Vercel's default limit.
 const requestBudget = 4_000_000;
 
 async function shrink(file: File, width: number, budget: number) {
-  const image = await createImageBitmap(file).catch(() => {
-    throw Error("Could not read the image. Please choose another file.");
+  const image = await createImageBitmap(file).catch(async () => {
+    if (!isHeif(file)) throw Error("Could not read the image. Please choose another file.");
+    const { decodeHeif } = await import("./heif.ts");
+    const { data, width, height } = await decodeHeif(new Uint8Array(await file.arrayBuffer()));
+    return createImageBitmap(new ImageData(data, width, height));
   });
   try {
     if (image.width * image.height > 32_000_000)
@@ -35,8 +48,7 @@ export async function prepareProfileImages(form: FormData) {
   const board = form.get("board");
   for (const file of [photo, board]) {
     if (!(file instanceof File) || !file.size) continue;
-    if (file.size > maxImageBytes || !["image/jpeg", "image/png", "image/webp"].includes(file.type))
-      throw Error("Upload a JPG, PNG, or WebP file up to 10 MB per image.");
+    if (!validImageFile(file)) throw Error(imageHint);
   }
   let remaining = requestBudget;
   if (photo instanceof File && photo.size) {
