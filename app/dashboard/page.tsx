@@ -186,7 +186,7 @@ export default function Dashboard() {
           <>
             <p>
               Registration is {data.open ? "open" : "closed"} · {cards.length}{" "}
-              Vanguard · {people.length - cards.length} Ca-KSEP ·{" "}
+              Vanguard · {people.filter(p => p.role === "ca").length} Ca-KSEP ·{" "}
               Matches: {entries.filter((e) => e.state === "accepted").length}
             </p>
             <h3>Participant list</h3>

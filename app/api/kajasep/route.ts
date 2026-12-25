@@ -5,6 +5,7 @@ import { access, readSnapshot } from "@/lib/storage";
 import {
   change,
   canAccessPortal,
+  isPortalAdmin,
   canViewImage,
   ensure,
   Invalid,
@@ -68,11 +69,12 @@ async function handle(req: NextRequest) {
     ready, demo,
     loginOrigin: ready ? authOrigin : undefined,
   }, write ? 401 : 200);
-  const configuredRole: Role =
-    email ===
-    (demo
-      ? "admin@demo.invalid"
-      : process.env.ADMIN_EMAIL?.trim().toLowerCase())
+  const img = write ? undefined : req.nextUrl.searchParams.get("image") || undefined;
+  const { db: snapshot, content } = await readSnapshot(img);
+  const admin = demo
+    ? email === "admin@demo.invalid"
+    : isPortalAdmin(snapshot, email, process.env.ADMIN_EMAIL);
+  const configuredRole: Role = admin
       ? "admin"
       : (demo
             ? ["v0@demo.invalid"]
@@ -80,7 +82,6 @@ async function handle(req: NextRequest) {
           ).includes(email)
         ? "vanguard"
         : "ca";
-  const admin = configuredRole === "admin";
   if (action === "sheet-preview" || action === "sheet-import") {
     ensure(!demo && admin);
     const cohort = field("cohort") || "vanguard";
@@ -93,8 +94,6 @@ async function handle(req: NextRequest) {
       ),
     );
   }
-  const img = write ? undefined : req.nextUrl.searchParams.get("image") || undefined;
-  const { db: snapshot, content } = await readSnapshot(img);
   const viewer = snapshot.people.find(p => p.id === snapshot.accounts[email]);
   const storedVanguard = viewer?.role === "vanguard" && (admin || viewer.imported === "sheets");
   const approved = demo || canAccessPortal(configuredRole, viewer, false);
@@ -148,6 +147,7 @@ async function handle(req: NextRequest) {
       }
     }
   const processProfile = (db: Database) => {
+    if (write && admin && !demo) ensure(isPortalAdmin(db, email, process.env.ADMIN_EMAIL));
     const id = db.accounts[email] ?? crypto.randomUUID();
     const existing = db.people.find((p) => p.id === id);
     ensure(demo || canAccessPortal(configuredRole, existing, listed));

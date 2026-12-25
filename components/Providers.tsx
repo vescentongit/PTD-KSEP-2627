@@ -23,7 +23,7 @@ export function Providers({ children }: { children: ReactNode }) {
     sync,
   } = value;
   const { me, demo, admin } = data;
-  const cohort = me?.role === "ca" ? "Ascendant" : "Vanguard";
+  const cohort = me?.role === "admin" ? "Admin" : me?.role === "ca" ? "Ascendant" : "Vanguard";
   const pathname = usePathname();
   if (value.openingGoogle) return <SessionLoader opening />;
   if (pathname === "/welcome") return children;

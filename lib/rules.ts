@@ -85,6 +85,13 @@ export function pdktContacts({ lineId, contact }: Profile) {
   }
   return contacts;
 }
+// Only server-managed profiles can carry the admin role.
+export function isPortalAdmin(db: Database, verifiedEmail: string, primary?: string) {
+  if (verifiedEmail === primary?.trim().toLowerCase()) return true;
+  const id = db.accounts[verifiedEmail];
+  return !!id && db.people.some(p => p.id === id && p.role === "admin");
+}
+
 export function canAccessPortal(
   configured: Role,
   profile: Profile | undefined,
